@@ -12,11 +12,6 @@
 
 namespace
 {
-void writePalette(juce::XmlElement& xml, const samplerTheme::Palette& palette)
-{
-    for (std::size_t i = 0; i < samplerTheme::count; ++i)
-        xml.setAttribute(samplerTheme::roles[i].key, juce::Colour(palette[i]).toString());
-}
 void readPalette(const juce::XmlElement& xml, samplerTheme::Palette& palette)
 {
     for (std::size_t i = 0; i < samplerTheme::count; ++i)
@@ -33,7 +28,6 @@ SamplerAudioProcessor::SamplerAudioProcessor()
       settings(getDataDirectory().getChildFile("Settings"))
 {
     masterVolume=parameters.getRawParameterValue(masterVolumeID);
-    masterPower=parameters.getRawParameterValue(powerID);
     formatManager.registerBasicFormats();
     for (int i=0;i<2;++i)
     {
@@ -100,7 +94,6 @@ juce::AudioProcessorValueTreeState::ParameterLayout SamplerAudioProcessor::creat
 {
     juce::AudioProcessorValueTreeState::ParameterLayout layout;
     layout.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID{masterVolumeID,1},"Master Volume (dB)",juce::NormalisableRange<float>(-60.f,12.f,.1f),0.f));
-    layout.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{powerID,1},"Power",true));
     for (int i=0;i<2;++i)
     {
         const auto prefix = "Sample " + juce::String(i+1) + " ";
@@ -245,7 +238,6 @@ void SamplerAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
 {
     captureMidi(midi);
     juce::ScopedNoDenormals noDenormals;
-    if(masterPower->load()<.5f) { silenceInstrument(buffer,midi); return; }
     buffer.clear();
     for (auto& layer : layers) layer.acceptPending();
     if (buffer.getNumChannels() < 2) { midi.clear(); return; }
@@ -565,7 +557,6 @@ void SamplerAudioProcessor::getStateInformation(juce::MemoryBlock& data)
     xml.setAttribute("version", 1);
     xml.setAttribute("zoom", s.zoom);
     xml.setAttribute("sequencers", s.sequencers);
-    writePalette(xml, s.colours);
     if (auto parameterXml = parameters.copyState().createXml()) xml.addChildElement(parameterXml.release());
     for (int i=0;i<2;++i) xml.setAttribute("samplePath"+juce::String(i+1),samplePreview(i).path);
     copyXmlToBinary(xml, data);
@@ -576,11 +567,12 @@ void SamplerAudioProcessor::setStateInformation(const void* data, int size)
     {
         if (! xml->hasTagName("SamplerInterface") || xml->getIntAttribute("version") != 1) return;
         presetAssociationReset.store(true);
-        auto s = getInterface();
-        readPalette(*xml, s.colours);
-        s.zoom = samplerTheme::validZoom(xml->getIntAttribute("zoom", s.zoom));
-        s.sequencers = xml->getBoolAttribute("sequencers", s.sequencers);
-        { const juce::ScopedLock lock(interfaceLock); interfaceState = s; }
+        // The host owns instance geometry/page, never the plugin's theme.
+        {
+            const juce::ScopedLock lock(interfaceLock);
+            interfaceState.zoom = samplerTheme::validZoom(xml->getIntAttribute("zoom", interfaceState.zoom));
+            interfaceState.sequencers = xml->getBoolAttribute("sequencers", interfaceState.sequencers);
+        }
         if (const auto* param = xml->getChildByName("SamplerParameters"))
             parameters.replaceState(juce::ValueTree::fromXml(*param));
         captureSavedBoundaries();

@@ -1,5 +1,18 @@
 # Changelog
 
+## v1.20.3 — Plugin-controlled themes
+
+- Remove theme palette serialization and restoration from DAW state, including ignoring palette attributes in older saved states. Retain host recall of per-instance zoom and page, plus audio parameters and sample paths. Keep explicit Set as Default, theme files and portable-first settings storage unchanged. No DSP or parameter schema changes.
+
+## v1.20.2 — SV-Sampler identity
+
+- Rename product, CMake targets, output binary and portable data directory to the final SV-Sampler identity. Use `svs1` with manufacturer `sl23` and bundle ID `com.sl23.svsampler`. Existing host projects using the provisional identity will not automatically resolve the renamed instrument. No migration code. Internal state tags, parameters, DSP and GUI code are unchanged.
+- README Requirements lists usage requirements only; source-build dependencies remain under Build. Update badge destinations and screenshot references to match the new name. Preserve local Resources and historical changelog entries.
+
+## v1.20.1 — Remove master Power
+
+- Remove the master Power LED, tooltip, hit area, MIDI Learn target and underlying parameter. Preserve native host bypass, master volume, all other controls and existing panel geometry. No legacy parameter adapter. Presets saved with the former Power parameter are not accepted by the strict current preset validator.
+
 ## v1.20.0 — Release version
 
 - Promote v0.1.20 to v1.20.0 at the user’s request. Update the CMake/VST3 version and build banner; no functional, DSP, GUI, preset or parameter changes. Historical development versions are unchanged. Windows release build and host verification remain outstanding for this package.

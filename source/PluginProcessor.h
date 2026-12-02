@@ -80,7 +80,6 @@ public:
     float savedSequenceControl(int layer,int control) const noexcept { return savedSeq[layer][control].load(); }
     float savedSequenceStep(int layer,int step,int lane) const noexcept { return savedSeqSteps[layer][step][lane].load(); }
     static constexpr const char* masterVolumeID="master_volume";
-    static constexpr const char* powerID="master_power";
     float savedMasterVolume() const noexcept { return masterSaved.load(); }
     void armMidiLearn(const juce::String& id);
     void cancelMidiLearn();
@@ -102,7 +101,6 @@ private:
     std::atomic<float> savedDelay[delayControlCount]{};
     samplerAudio::SendDelay sendDelay;
     std::atomic<float>* masterVolume=nullptr;
-    std::atomic<float>* masterPower=nullptr;
     std::atomic<float> masterSaved{0.f};
     juce::SmoothedValue<float> masterGain;
     static constexpr int ccCount=120;

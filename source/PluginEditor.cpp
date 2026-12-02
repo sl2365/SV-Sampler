@@ -547,10 +547,10 @@ public:
         if (coloursChanged) { look.update(palette); sendLookAndFeelChange(); if (theme.isVisible()) { theme.sendLookAndFeelChange(); theme.refresh(); } logoButton.repaint(); seqButton.repaint(); settingsButton.repaint(); presetBrowser.updateColours(); }
         seqButton.setToggleState(sequencers, juce::dontSendNotification);
         processor.collectSamples();
-        const auto mv=masterParameter()->getValue(); const bool power=powerParameter()->getValue()>.5f;
+        const auto mv=masterParameter()->getValue();
         const auto revision=processor.midiRevision();
-        bool audioChanged=mv!=lastMaster || power!=lastPower || revision!=lastMidiRevision;
-        lastMaster=mv; lastPower=power; lastMidiRevision=revision;
+        bool audioChanged=mv!=lastMaster || revision!=lastMidiRevision;
+        lastMaster=mv; lastMidiRevision=revision;
         for (int i=0;i<2;++i)
         {
             auto preview = processor.samplePreview(i);
@@ -624,7 +624,6 @@ public:
         g.setColour(colour(palette,accent)); g.fillEllipse(masterThumbX()-4.5f,22,9,9);
         textAt(g,masterReadout(),{827,34,71,13},colour(palette,value),9);
         textAt(g,juce::String("v")+JucePlugin_VersionString,{867,1,53,12},colour(palette,text),10);
-        g.setColour(colour(palette,powerParameter()->getValue()>.5f?active:track)); g.fillEllipse(905,22,10,10);
         g.setColour(colour(palette,accent)); g.fillRoundedRectangle(18,52,890,5,2.5f);
         if (sequencers) { drawSequence(g, {8,63,910,225},0); drawSequence(g,{8,294,910,225},1); }
         else { drawLayerSurround(g,0); drawLayerSurround(g,1); drawSample(g,{8,63,452,360},0); drawSample(g,{466,63,452,360},1); drawLayerOutput(g,0); drawDelay(g); drawLayerOutput(g,1); }
@@ -663,7 +662,6 @@ public:
             else if(e.mods.isLeftButtonDown()) {endMasterDrag(); masterDragging=true; masterDragX=point.x; masterDragOrigin=param->getValue(); param->beginChangeGesture(); if(Rect(834,23,57,7).contains(point) && !masterThumbHit(point)) { masterDragOrigin=std::clamp((point.x-834.f)/57.f,0.f,1.f); param->setValueNotifyingHost(masterDragOrigin); }}
             repaint(); return;
         }
-        if(powerHit(point) && e.mods.isLeftButtonDown()) {setSeqValue(powerParameter(),powerParameter()->getValue()>.5f?0.f:1.f); repaint(); return;}
         if(e.mods.isLeftButtonDown() && Rect(318,12,368,28).contains(e.getPosition()))
         {
             const auto pos=e.getPosition();
@@ -843,12 +841,10 @@ public:
 private:
     friend class ThemeWindow;
     juce::RangedAudioParameter* masterParameter() const {return processor.parameters.getParameter(SamplerAudioProcessor::masterVolumeID);}
-    juce::RangedAudioParameter* powerParameter() const {return processor.parameters.getParameter(SamplerAudioProcessor::powerID);}
     juce::String masterReadout() const {return juce::String(actual(masterParameter()),1)+" dB";}
     float masterThumbX() const {return 834.f+57.f*masterParameter()->getValue();}
     bool masterThumbHit(juce::Point<int> pos) const {return juce::Point<float>(masterThumbX(),26.5f).getDistanceFrom(pos.toFloat())<=4.5f;}
     bool masterHit(juce::Point<int> pos) const {return Rect(834,25,57,3).contains(pos) || masterThumbHit(pos) || visibleText({798,14,34,24},"VOL",10,true).contains(pos) || visibleText({827,34,71,13},masterReadout(),9).contains(pos);}
-    static bool powerHit(juce::Point<int> pos) {return juce::Point<float>(910.f,27.f).getDistanceFrom(pos.toFloat())<=5.f;}
     void endMasterDrag() {if(masterDragging) masterParameter()->endChangeGesture(); masterDragging=false;}
     static int sampleAt(juce::Point<int> p)
     { return (Rect(8,63,452,360).contains(p) || Rect(8,423,290,86).contains(p)) ? 0 :
@@ -1265,7 +1261,7 @@ private:
         {
             if(learnMode) {shape=juce::MouseCursor::NormalCursor; visitMidiTargets(e.getPosition(),[&](const juce::String&,Rect,bool,bool hit){if(hit) shape=juce::MouseCursor::PointingHandCursor;});}
             else if(masterHit(e.getPosition())) shape=juce::MouseCursor::LeftRightResizeCursor;
-            if(powerHit(e.getPosition()) || Rect(763,12,28,28).contains(e.getPosition())) shape=juce::MouseCursor::PointingHandCursor;
+            if(Rect(763,12,28,28).contains(e.getPosition())) shape=juce::MouseCursor::PointingHandCursor;
         }
         if(e.eventComponent==this && (Rect(318,12,28,28).contains(e.getPosition()) || Rect(350,12,260,28).contains(e.getPosition()) || Rect(614,12,28,28).contains(e.getPosition()) || Rect(653,12,28,28).contains(e.getPosition()))) shape=juce::MouseCursor::PointingHandCursor;
         setMouseCursor(juce::MouseCursor(shape));
@@ -1282,7 +1278,6 @@ private:
         else if(c==this && Rect(318,12,368,28).contains(e.getPosition())) next="PRESET | Browse sounds; right-click the name or list icon for the preset menu.";
         else if(c==this && Rect(763,12,28,28).contains(e.getPosition())) next="MIDI LEARN | Assign MIDI CC controllers to visible parameters.";
         else if(c==this && masterHit(e.getPosition())) next="MASTER VOLUME | Final stereo output gain, including delay.";
-        else if(c==this && powerHit(e.getPosition())) next="POWER | Enable the instrument or silence both players and delay.";
         else if(c==this && learnMode) {next="MIDI LEARN | Click a control to assign; right-click to clear."; visitMidiTargets(e.getPosition(),[&](const juce::String& id,Rect,bool,bool hit){if(hit) next="MIDI LEARN | "+processor.parameters.getParameter(id)->getName(60)+"; click to arm, right-click to clear.";});}
         else if (c==this && sequencers) next=sequenceHelp(e.getPosition());
         else if (c == this && !sequencers)
@@ -2013,7 +2008,6 @@ private:
     {
         const auto add=[&](const juce::String& id,Rect bounds,bool hit,bool circle=false){visit(id,bounds, circle,hit);};
         add(SamplerAudioProcessor::masterVolumeID,{798,17,101,31},masterHit(pos));
-        add(SamplerAudioProcessor::powerID,{904,21,12,12},powerHit(pos));
         if(sequencers)
         {
             for(int i=0;i<2;++i)
@@ -2074,7 +2068,7 @@ private:
             }
         });
     }
-    bool learnMode=false,masterDragging=false,lastPower=true;
+    bool learnMode=false,masterDragging=false;
     float masterDragOrigin=0.f,lastMaster=-1.f;
     int masterDragX=0;
     unsigned lastMidiRevision=0;

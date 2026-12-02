@@ -13,7 +13,7 @@ pause
 exit /b %BUILD_EXIT_CODE%
 
 :run_build
-title Sampler - Build
+title SV-Sampler - Build
 set "PROJECT_ROOT=%~dp0"
 set "SOURCE_DIR=%PROJECT_ROOT%source"
 set "BUILD_DIR=%PROJECT_ROOT%build"
@@ -21,11 +21,11 @@ set "DIST_DIR=%PROJECT_ROOT%dist"
 set "CMAKE_EXE=%PROJECT_ROOT%..\_Tools\cmake\_4.4.2\bin\cmake.exe"
 set "JUCE_CMAKE=%PROJECT_ROOT%..\_Tools\JUCE\_9.0.4\CMakeLists.txt"
 set "JUCE_CACHE_MARKER=%BUILD_DIR%\.juce-9.0.4"
-set "BUNDLE_BINARY=%BUILD_DIR%\Sampler_artefacts\Release\VST3\Sampler.vst3\Contents\x86_64-win\Sampler.vst3"
-set "FINAL_PLUGIN=%DIST_DIR%\Sampler.vst3"
+set "BUNDLE_BINARY=%BUILD_DIR%\SVSampler_artefacts\Release\VST3\SV-Sampler.vst3\Contents\x86_64-win\SV-Sampler.vst3"
+set "FINAL_PLUGIN=%DIST_DIR%\SV-Sampler.vst3"
 
 echo.
-echo Sampler 64-bit VST3 - v1.20.0 Build
+echo SV-Sampler 64-bit VST3 - v1.20.3 Build
 echo ======================================
 echo.
 
@@ -58,7 +58,7 @@ if errorlevel 1 goto :configure_failed
 echo       PASS
 echo.
 echo [3/4] Compiling Release VST3...
-"%CMAKE_EXE%" --build "%BUILD_DIR%" --config Release --target Sampler_VST3 --clean-first --parallel
+"%CMAKE_EXE%" --build "%BUILD_DIR%" --config Release --target SVSampler_VST3 --clean-first --parallel
 if errorlevel 1 goto :build_failed
 if not exist "%BUNDLE_BINARY%" goto :binary_not_found
 echo       PASS
