@@ -13,6 +13,13 @@ namespace
 {
 using namespace samplerTheme;
 using Rect = juce::Rectangle<int>;
+// Compact bold typography for Sampler's main canvas. Keep painting and
+// text hit-testing on the same metrics; the floating theme editor is separate.
+constexpr float valueFontSize = 10.5f;
+constexpr float filenameFontSize = 10.0f;
+constexpr float masterValueFontSize = 10.0f;
+constexpr float helpFontSize = 10.5f;
+constexpr float stepValueFontSize = 10.0f;
 juce::Colour colour(const Palette& p, Role role) { return juce::Colour(p[role]); }
 void textAt(juce::Graphics& g, const juce::String& text, Rect b, juce::Colour c,
             float size = 11.0f, bool bold = false, juce::Justification align = juce::Justification::centred)
@@ -35,7 +42,7 @@ bool dialHit(Rect b,juce::Point<int> p,const juce::String& title,const juce::Str
     const auto heading=b.removeFromTop(14), footer=b.removeFromBottom(14);
     const auto centre=b.toFloat().getCentre();
     const float radius=dialRadius(b)+1.f;
-    return visibleText(heading,title,10.5f,true).contains(p) || visibleText(footer,readout,11.f).contains(p)
+    return visibleText(heading,title,10.5f,true).contains(p) || visibleText(footer,readout,valueFontSize,true).contains(p)
         || centre.getDistanceFrom(p.toFloat())<=radius;
 }
 // Same visible LED-to-text span as Template's LedLabelToggle, without unused cell width.
@@ -90,7 +97,7 @@ void dialAt(juce::Graphics& g, Rect b, const Palette& p, Role indicator,
     g.setColour(colour(p, bodyRole)); g.fillEllipse(centre.x-r*.72f, centre.y-r*.72f, r*1.44f, r*1.44f);
     g.setColour(colour(p, indicator));
     g.drawLine(centre.x, centre.y, centre.x+std::sin(angle)*r*.58f, centre.y-std::cos(angle)*r*.58f, 2.0f);
-    textAt(g, readout, readoutBounds, colour(p, value), 11.0f);
+    textAt(g, readout, readoutBounds, colour(p, value), valueFontSize, true);
 }
 class ThemeLook final : public juce::LookAndFeel_V4
 {
@@ -114,11 +121,26 @@ public:
         setColour(juce::Slider::textBoxBackgroundColourId, colour(p, inset));
         setColour(juce::Slider::textBoxOutlineColourId, colour(p, border));
     }
-    juce::Font getPopupMenuFont() override { return juce::Font(juce::FontOptions(12.0f)); }
+    juce::Font getPopupMenuFont() override { return juce::LookAndFeel_V4::getPopupMenuFont(); }
     void drawPopupMenuBackground(juce::Graphics& g, int w, int h) override
     { g.fillAll(colour(palette, inset)); g.setColour(colour(palette, accent)); g.drawRect(0,0,w,h,1); }
 private:
     Palette palette = factoryPalette();
+};
+// The colour selector owns the interactive sliders. Only its painted captions
+// need a different font; preserve the native layout, colour maths and editing.
+class ThemeColourSelector final : public juce::ColourSelector
+{
+public:
+    explicit ThemeColourSelector(int flags) : juce::ColourSelector(flags) {}
+    void paint(juce::Graphics& g) override
+    {
+        g.fillAll(findColour(juce::ColourSelector::backgroundColourId));
+        for (int i=0; i<getNumChildComponents(); ++i)
+            if (auto* slider = dynamic_cast<juce::Slider*>(getChildComponent(i)); slider != nullptr && slider->isVisible())
+                textAt(g,slider->getName()+":",{0,slider->getY(),std::max(0,slider->getX()-8),slider->getHeight()},
+                       findColour(juce::ColourSelector::labelTextColourId),12.5f,true,juce::Justification::centredRight);
+    }
 };
 class HeaderButton final : public juce::Button
 {
@@ -137,7 +159,7 @@ public:
         if (kind == pages)
         {
             // Two stacked sequencer grids; the active fill identifies the page.
-            for (int y : {6, 16}) for (int x=6; x<23; x+=5)
+            for (int y : {6, 16}) for (int x=5; x<22; x+=5)
                 g.fillRoundedRectangle(static_cast<float>(x), static_cast<float>(y), 3, 5, .7f);
         }
         else
@@ -390,7 +412,7 @@ class SamplerAudioProcessorEditor::Canvas final : public juce::Component, public
         {
             addAndMakeVisible(roleList); addAndMakeVisible(picker);
             roleList.setModel(this);
-            roleList.setRowHeight(24);
+            roleList.setRowHeight(26);
             roleList.setMultipleSelectionEnabled(false);
             roleList.updateContent();
             roleList.selectRow(0);
@@ -452,7 +474,7 @@ class SamplerAudioProcessorEditor::Canvas final : public juce::Component, public
             if(selectedRow) { g.setColour(colour(owner.palette,accent).withAlpha(.20f)); g.fillRect(0,0,w,h); }
             g.setColour(juce::Colour(owner.palette[i])); g.fillRoundedRectangle(5.f,4.f,16.f,16.f,3.f);
             g.setColour(colour(owner.palette,border)); g.drawRoundedRectangle(5.f,4.f,16.f,16.f,3.f,1.f);
-            textAt(g,roles[i].title,{27,0,w-31,h},colour(owner.palette,value),11.f,false,juce::Justification::centredLeft);
+            textAt(g,roles[i].title,{27,0,w-31,h},colour(owner.palette,value),12.5f,true,juce::Justification::centredLeft);
         }
         void listBoxItemClicked(int row, const juce::MouseEvent& e) override
         {
@@ -488,7 +510,7 @@ class SamplerAudioProcessorEditor::Canvas final : public juce::Component, public
         }
         Canvas& owner;
         juce::ListBox roleList;
-        juce::ColourSelector picker;
+        ThemeColourSelector picker;
         std::optional<std::uint32_t> copiedColour;
         juce::TextButton resetOne {"Reset colour"}, resetAll {"Reset all"}, saveDefault {"Set as Default"}, load {"Load"}, save {"Save"}, saveAs {"Save As"}, close {"Close"};
         bool moving=false;
@@ -515,9 +537,9 @@ public:
             if (right<left || bottom<top) logo=juce::Image();
             else
             {
-                const float scale=juce::jmin(1.0f, 280.0f/logo.getWidth(), 43.0f/logo.getHeight());
+                const float scale=juce::jmin(1.0f, 229.0f/logo.getWidth(), 43.0f/logo.getHeight());
                 const float y0=5.0f+(43.0f-logo.getHeight()*scale)*.5f;
-                logoHit=juce::Rectangle<float>(22+left*scale,y0+top*scale,(right-left+1)*scale,(bottom-top+1)*scale).getSmallestIntegerContainer();
+                logoHit=juce::Rectangle<float>(10+left*scale,y0+top*scale,(right-left+1)*scale,(bottom-top+1)*scale).getSmallestIntegerContainer();
             }
         }
         look.update(palette); setLookAndFeel(&look);
@@ -594,15 +616,15 @@ public:
     }
     void resized() override
     {
-        // The placeholder uses the 280 x 43 Template artwork slot.
+        // The version overlays the lower-right transparent area of the fitted logo.
         logoButton.setBounds(logoHit);
-        seqButton.setBounds(693,12,28,28); settingsButton.setBounds(727,12,28,28);
+        seqButton.setBounds(281,12,28,28); settingsButton.setBounds(841,12,28,28);
     }
     void paint(juce::Graphics& g) override
     {
         g.fillAll(colour(palette,background));
-        if (logo.isValid()) g.drawImageWithin(logo,22,5,280,43,juce::RectanglePlacement::xLeft | juce::RectanglePlacement::yMid | juce::RectanglePlacement::onlyReduceInSize);
-        else textAt(g,juce::String(JucePlugin_Name).toUpperCase(),{22,5,280,43},colour(palette,value),20,true,juce::Justification::centredLeft);
+        if (logo.isValid()) g.drawImageWithin(logo,10,5,229,43,juce::RectanglePlacement::xLeft | juce::RectanglePlacement::yMid | juce::RectanglePlacement::onlyReduceInSize);
+        else textAt(g,juce::String(JucePlugin_Name).toUpperCase(),{10,5,229,43},colour(palette,value),20,true,juce::Justification::centredLeft);
         boxAt(g,{318,12,28,28},palette,"<");
         boxAt(g,{350,12,260,28},palette,processor.presetFile==juce::File{}?juce::String("INIT"):processor.presetFile.getFileNameWithoutExtension());
         boxAt(g,{614,12,28,28},palette,">");
@@ -617,25 +639,25 @@ public:
             const float y=iconBounds.getY()+iconBounds.getHeight()*(.31f+static_cast<float>(row)*.19f);
             g.fillEllipse(left-1.25f,y-1.25f,2.5f,2.5f); g.drawLine(iconBounds.getX()+iconBounds.getWidth()*.43f,y,iconBounds.getRight()-iconBounds.getWidth()*.22f,y,1.5f);
         }
-        modeButtonAt(g,{763,12,28,28},palette,accent,learnMode);
-        templatefx::artwork::drawMidiLearnIcon(g,{763.0f,12.0f,28.0f,28.0f},colour(palette,learnMode?accent:value));
-        textAt(g,"VOL",{798,14,34,24},colour(palette,text),10,true);
-        g.setColour(colour(palette,track)); g.fillRoundedRectangle(834,25,57,3,1.5f);
+        modeButtonAt(g,{877,12,28,28},palette,accent,learnMode);
+        templatefx::artwork::drawMidiLearnIcon(g,{877.0f,12.0f,28.0f,28.0f},colour(palette,learnMode?accent:value));
+        textAt(g,"VOL",{726,14,34,24},colour(palette,text),10,true);
+        g.setColour(colour(palette,track)); g.fillRoundedRectangle(762,25,57,3,1.5f);
         g.setColour(colour(palette,accent)); g.fillEllipse(masterThumbX()-4.5f,22,9,9);
-        textAt(g,masterReadout(),{827,34,71,13},colour(palette,value),9);
-        textAt(g,juce::String("v")+JucePlugin_VersionString,{867,1,53,12},colour(palette,text),10);
-        g.setColour(colour(palette,accent)); g.fillRoundedRectangle(18,52,890,5,2.5f);
+        textAt(g,masterReadout(),{755,34,71,14},colour(palette,value),masterValueFontSize,true);
+        textAt(g,juce::String("v")+JucePlugin_VersionString,{logoHit.getRight()-60,logoHit.getBottom()-12,60,12},colour(palette,text),10,false,juce::Justification::centredRight);
+        g.setColour(colour(palette,accent)); g.fillRect(0,51,width,3);
         if (sequencers) { drawSequence(g, {8,63,910,225},0); drawSequence(g,{8,294,910,225},1); }
-        else { drawLayerSurround(g,0); drawLayerSurround(g,1); drawSample(g,{8,63,452,360},0); drawSample(g,{466,63,452,360},1); drawLayerOutput(g,0); drawDelay(g); drawLayerOutput(g,1); }
+        else { drawLayerSurround(g,0); drawLayerSurround(g,1); drawSample(g,{8,63,452,368},0); drawSample(g,{466,63,452,368},1); drawLayerOutput(g,0); drawDelay(g); drawLayerOutput(g,1); }
         if(learnMode) drawMidiTargets(g);
         panelAt(g,{8,525,910,19},palette,inset,3);
-        textAt(g,help,{15,525,875,19},colour(palette,text),11,false,juce::Justification::centredLeft);
+        textAt(g,help,{15,525,875,19},colour(palette,text),helpFontSize,true,juce::Justification::centredLeft);
     }
     void mouseDown(const juce::MouseEvent& e) override
     {
         if (e.eventComponent != this) return;
         const auto point=e.getPosition();
-        if(Rect(763,12,28,28).contains(point) && e.mods.isLeftButtonDown())
+        if(Rect(877,12,28,28).contains(point) && e.mods.isLeftButtonDown())
         {
             endMasterDrag(); endBoundaryDrag(); endSequenceDrag(); closeNumber(false);
             learnMode=!learnMode; processor.cancelMidiLearn();
@@ -656,13 +678,13 @@ public:
         if(masterHit(point))
         {
             auto* param=masterParameter();
-            if(e.mods.isPopupMenu()) openNumber(3,0,false,{827,34,71,13});
+            if(e.mods.isPopupMenu()) openNumber(3,0,false,{755,34,71,14});
             else if(e.mods.isMiddleButtonDown()) setSeqValue(param,param->convertFrom0to1(param->getDefaultValue()));
             else if(e.mods.isLeftButtonDown() && e.getNumberOfClicks()>1) setSeqValue(param,processor.savedMasterVolume());
-            else if(e.mods.isLeftButtonDown()) {endMasterDrag(); masterDragging=true; masterDragX=point.x; masterDragOrigin=param->getValue(); param->beginChangeGesture(); if(Rect(834,23,57,7).contains(point) && !masterThumbHit(point)) { masterDragOrigin=std::clamp((point.x-834.f)/57.f,0.f,1.f); param->setValueNotifyingHost(masterDragOrigin); }}
+            else if(e.mods.isLeftButtonDown()) {endMasterDrag(); masterDragging=true; masterDragX=point.x; masterDragOrigin=param->getValue(); param->beginChangeGesture(); if(Rect(762,23,57,7).contains(point) && !masterThumbHit(point)) { masterDragOrigin=std::clamp((point.x-762.f)/57.f,0.f,1.f); param->setValueNotifyingHost(masterDragOrigin); }}
             repaint(); return;
         }
-        if(e.mods.isLeftButtonDown() && Rect(318,12,368,28).contains(e.getPosition()))
+        if(e.mods.isLeftButtonDown() && presetHeaderHit(e.getPosition()))
         {
             const auto pos=e.getPosition();
             if(Rect(318,12,28,28).contains(pos)) browsePreset(-1);
@@ -708,7 +730,7 @@ public:
         const int readout=boundaryReadout(index,local);
         if (readout>=0 && previews[index].loaded)
         {
-            if (e.mods.isPopupMenu()) openNumber(index,readout,true,Rect(132+62*readout,251,62,15));
+            if (e.mods.isPopupMenu()) openNumber(index,readout,true,Rect(132+62*readout,259,62,15));
             else if (e.mods.isMiddleButtonDown()) changeBoundary(index,readout,(readout==1 || readout==3)?1.0:0.0,false,false);
             else if (e.mods.isLeftButtonDown())
             {
@@ -717,20 +739,20 @@ public:
             }
             repaint(); return;
         }
-        if (Rect(8,35,436,178).contains(local) && previews[index].loaded)
+        if (Rect(8,35,436,186).contains(local) && previews[index].loaded)
         {
             if (e.mods.isPopupMenu()) { openWaveMenu(index); return; }
             if (e.mods.isMiddleButtonDown() || (e.mods.isLeftButtonDown() && e.getNumberOfClicks()>1))
             { views[index].reset(); refreshWave(index); repaint(); return; }
             if (!e.mods.isLeftButtonDown()) return;
-            if (Rect(13,205,426,6).contains(local))
+            if (Rect(13,213,426,6).contains(local))
             {
                 panLayer=index;
                 views[index].pan((local.x-13)/426.0-views[index].left-views[index].span*.5);
                 refreshWave(index); repaint(); return;
             }
             const int marker=markerAt(index,local);
-            if (marker>=0) beginBoundaryDrag(index,marker,local.x);
+            if (marker>=0) { beginBoundaryDrag(index,marker,local.x); dragFromWaveform=true; }
             return;
         }
         if (!e.mods.isLeftButtonDown()) return;
@@ -743,7 +765,7 @@ public:
         else if (removeSampleBounds().contains(local) && canRemoveSample(index)) removeSample(index);
         else if (editHit(index,0,local)) openPitchMenu(index,true);
         else if (editHit(index,1,local)) openPitchMenu(index,false);
-        else if (previews[index].loaded && visibleText({13,213,426,17},previews[index].name,10).contains(local))
+        else if (previews[index].loaded && visibleText({13,221,426,17},previews[index].name,filenameFontSize,true).contains(local))
             juce::File(previews[index].path).getParentDirectory().startAsProcess();
         repaint();
     }
@@ -759,6 +781,7 @@ public:
             v.pan(x-v.left-v.span*.5); refreshWave(panLayer); repaint(); return;
         }
         if (dragLayer<0 || e.getDistanceFromDragStart()<1) return;
+        if (dragMarker>=2 && dragMarker<=3 && !showLoop(dragLayer) && dragFromWaveform) { endBoundaryDrag(); return; }
         if (dragControl>=0)
         {
             auto* p=layerParameter(dragLayer,dragControl);
@@ -816,7 +839,7 @@ public:
             changeBoundary(index,marker,static_cast<double>(current+(wheel.deltaY>0?step:-step))/frames,snap[index] && !e.mods.isShiftDown(),false);
             repaint(); return;
         }
-        if (!Rect(8,35,436,178).contains(local)) return;
+        if (!Rect(8,35,436,186).contains(local)) return;
         auto& v=views[index];
         if (std::abs(wheel.deltaX)>std::abs(wheel.deltaY) || e.mods.isShiftDown())
         {
@@ -833,7 +856,7 @@ public:
     {
         const int index = sampleAt({x,y});
         if (index >= 0 && isInterestedInFileDrag(files)
-            && Rect(8+458*index+8,63+35,436,197).contains(x,y))
+            && Rect(8+458*index+8,63+35,436,205).contains(x,y))
             loadSample(index,juce::File(files[0]));
     }
     void mouseMove(const juce::MouseEvent& e) override { updateHelp(e); updatePointer(e); }
@@ -842,13 +865,14 @@ private:
     friend class ThemeWindow;
     juce::RangedAudioParameter* masterParameter() const {return processor.parameters.getParameter(SamplerAudioProcessor::masterVolumeID);}
     juce::String masterReadout() const {return juce::String(actual(masterParameter()),1)+" dB";}
-    float masterThumbX() const {return 834.f+57.f*masterParameter()->getValue();}
+    float masterThumbX() const {return 762.f+57.f*masterParameter()->getValue();}
     bool masterThumbHit(juce::Point<int> pos) const {return juce::Point<float>(masterThumbX(),26.5f).getDistanceFrom(pos.toFloat())<=4.5f;}
-    bool masterHit(juce::Point<int> pos) const {return Rect(834,25,57,3).contains(pos) || masterThumbHit(pos) || visibleText({798,14,34,24},"VOL",10,true).contains(pos) || visibleText({827,34,71,13},masterReadout(),9).contains(pos);}
+    bool masterHit(juce::Point<int> pos) const {return Rect(762,25,57,3).contains(pos) || masterThumbHit(pos) || visibleText({726,14,34,24},"VOL",10,true).contains(pos) || visibleText({755,34,71,14},masterReadout(),masterValueFontSize,true).contains(pos);}
     void endMasterDrag() {if(masterDragging) masterParameter()->endChangeGesture(); masterDragging=false;}
     static int sampleAt(juce::Point<int> p)
-    { return (Rect(8,63,452,360).contains(p) || Rect(8,423,290,86).contains(p)) ? 0 :
-        (Rect(466,63,452,360).contains(p) || Rect(628,423,290,86).contains(p)) ? 1 : -1; }
+    { return (Rect(8,63,452,368).contains(p) || Rect(8,431,290,88).contains(p)) ? 0 :
+        (Rect(466,63,452,368).contains(p) || Rect(628,431,290,88).contains(p)) ? 1 : -1; }
+    static bool presetHeaderHit(juce::Point<int> p) { return Rect(318,12,28,28).contains(p) || Rect(350,12,260,28).contains(p) || Rect(614,12,28,28).contains(p) || Rect(653,12,28,28).contains(p); }
     static Rect soloBounds() { return {375,7,39,21}; }
     static Rect removeSampleBounds() { return {420,7,21,21}; }
     bool canRemoveSample(int index) const
@@ -864,7 +888,7 @@ private:
             parameter->endChangeGesture();
         }
     }
-    static int controlGroupAt(juce::Point<int> p) { return Rect(304,429,318,80).contains(p)?2:sampleAt(p); }
+    static int controlGroupAt(juce::Point<int> p) { return Rect(304,437,318,82).contains(p)?2:sampleAt(p); }
     static juce::Point<int> controlOrigin(int index) { return index>=2?juce::Point<int>(0,0):juce::Point<int>(8+458*index,63); }
     static const char* controlID(int index,int c) {return index==2?SamplerAudioProcessor::delayControlIDs[c]:SamplerAudioProcessor::layerControlIDs[c];}
     static const char* controlTitle(int index,int c)
@@ -882,23 +906,34 @@ private:
         menu.showMenuAsync(juce::PopupMenu::Options(),[safe](int result) mutable
         { if(safe!=nullptr && !safe->closing && result>0) { safe->setParameter(2,"division",static_cast<float>(result-1)); safe->repaint(); } });
     }
+    static Rect syncLabel(int centreX,int centreY)
+    {
+        const int w=static_cast<int>(std::ceil(juce::GlyphArrangement::getStringWidth(juce::Font(juce::FontOptions(10.f,juce::Font::bold)),"SYNC")));
+        return {centreX-(w+12)/2+12,centreY-8,w,16};
+    }
+    static Rect syncLed(Rect label) {return {label.getX()-12,label.getCentreY()-4,8,8};}
+    static Rect delaySyncLabel() {return syncLabel(401,446);}
+    static Rect delayTitle() {return {433,440,60,13};}
+    static Rect delayLed() {return {delayTitle().getCentreX()+24,442,8,8};}
+    static Rect delayEnableHit() {return visibleText(delayTitle(),"DELAY",11,true).getUnion(delayLed());}
     static int delayToggleAt(juce::Point<int> p)
     {
-        if(visibleText({357,432,34,13},"SYNC",9,true).getUnion(Rect(394,434,8,8)).contains(p)) return 7;
-        if(visibleText({409,432,65,13},"DELAY",11,true).getUnion(Rect(478,434,8,8)).contains(p)) return 6;
+        const auto label=delaySyncLabel();
+        if(ledLabelHit(p,syncLed(label),label,"SYNC",10)) return 7;
+        if(delayEnableHit().contains(p)) return 6;
         return -1;
     }
     juce::RangedAudioParameter* layerParameter(int index,int c) const {return processor.parameters.getParameter(SamplerAudioProcessor::parameterID(index,controlID(index,c)));}
     static Rect controlBounds(int index,int c)
     {
-        if(index==2) return {309+(c==5?1:c)*62,446,60,62};
-        if(c>=9) return {235+(c-9)*52,290,49,60};
-        if(c<4) return {13+c*53,290,49,60};
+        if(index==2) return {309+(c==5?1:c)*62,454,60,59};
+        if(c>=9) return {235+(c-9)*52,298,49,60};
+        if(c<4) return {13+c*53,298,49,60};
         const int x=index==0?0:162; // bottom filter origin relative to layer origin
-        if(c==5) return {x+50,377,53,62};
-        if(c==6) return {x+105,377,53,62};
-        if(c==7) return {x+168,377,55,62};
-        if(c==8) return {x+227,377,55,62};
+        if(c==5) return {x+50,385,53,62};
+        if(c==6) return {x+105,385,53,62};
+        if(c==7) return {x+168,385,55,62};
+        if(c==8) return {x+227,385,55,62};
         return {};
     }
     juce::String controlReadout(int index,int c) const
@@ -930,7 +965,7 @@ private:
             if(c!=4 && dialHit(controlBounds(index,c),p,controlTitle(index,c),controlReadout(index,c))) return c;
         return -1;
     }
-    static Rect filterBounds(int index,int c) {return {(index==0?0:162)+9,380+(c-1)*18,42,17};}
+    static Rect filterBounds(int index,int c) {return {(index==0?0:162)+9,388+(c-1)*18,42,17};}
     static int filterAt(int index,juce::Point<int> p)
     {
         const char* names[]={"LP","HP","BP"};
@@ -978,7 +1013,7 @@ private:
     { return samplerAudio::playbackRegion(frameCount(index),paramValue(index,"start"),paramValue(index,"end")); }
     samplerAudio::Region loopRegion(int index) const
     { return samplerAudio::loopRegion(region(index),frameCount(index),paramValue(index,"loopStart"),paramValue(index,"loopEnd")); }
-    bool showLoop(int index) const { return previews[index].embeddedLoop || paramValue(index,"loop")>.5f; }
+    bool showLoop(int index) const { return paramValue(index,"loop")>.5f; }
     static const char* markerID(int marker)
     { static const char* ids[]={"start","end","loopStart","loopEnd","xfade"}; return ids[marker]; }
     int markerFrame(int index,int marker) const
@@ -995,8 +1030,8 @@ private:
     bool editHit(int index,int field,juce::Point<int> p) const
     {
         const int x=8+62*field;
-        return visibleText({x,235,62,15},editName(field),10,true).contains(p)
-            || visibleText({x,251,62,15},editValue(index,field),11).contains(p);
+        return visibleText({x,243,62,15},editName(field),10,true).contains(p)
+            || visibleText({x,259,62,15},editValue(index,field),valueFontSize,true).contains(p);
     }
     int boundaryReadout(int index,juce::Point<int> p) const
     {
@@ -1008,19 +1043,19 @@ private:
         juce::Path path;
         if(marker<2)
         {
-            const float my=y+(marker?202.f:41.f);
+            const float my=y+(marker?210.f:41.f);
             path.startNewSubPath(x,my); path.lineTo(x+(marker?-7.f:7.f),my); path.lineTo(x,my+(marker?-8.f:8.f));
         }
         else
         {
-            const float my=y+(marker==2?81.f:162.f);
-            path.startNewSubPath(x,my-5.f); path.lineTo(x+(marker==2?8.f:-8.f),my); path.lineTo(x,my+5.f);
+            const float my=y+(marker==2?83.f:168.f);
+            path.startNewSubPath(x,my-5.f); path.lineTo(x+(marker==2?7.f:-7.f),my); path.lineTo(x,my+5.f);
         }
         path.closeSubPath(); return path;
     }
     int markerAt(int index,juce::Point<int> p) const
     {
-        if (!Rect(8,35,436,170).contains(p) || frameCount(index)<=0) return -1;
+        if (!Rect(8,35,436,178).contains(p) || frameCount(index)<=0) return -1;
         const int frames=frameCount(index), count=showLoop(index)?4:2;
         const int preferred=p.y<61?0:p.y<121?2:p.y<182?3:1;
         int best=-1; double score=10000.;
@@ -1032,7 +1067,7 @@ private:
             // Handles take precedence over coincident lines; no invisible horizontal padding.
             if(markerHandle(m,mx,0.f).contains(p.toFloat().x,p.toFloat().y)) return m;
             const float distance=std::abs(static_cast<float>(p.x)-mx);
-            const bool line=m<2 ? p.y>=41 && p.y<=202 && distance<=.75f : p.y>=49 && p.y<=194 && distance<=2.5f;
+            const bool line=m<2 ? p.y>=41 && p.y<=210 && distance<=.75f : p.y>=49 && p.y<=202 && distance<=1.5f;
             if(!line) continue;
             const double rank=distance+(m==preferred?-8.:0.);
             if(rank<score) {score=rank;best=m;}
@@ -1053,7 +1088,7 @@ private:
             if(dragControl>=0) layerParameter(dragLayer,dragControl)->endChangeGesture();
             else if(dragMarker>=0) if (auto* p=processor.parameters.getParameter(SamplerAudioProcessor::parameterID(dragLayer,markerID(dragMarker)))) p->endChangeGesture();
         }
-        dragLayer=dragMarker=panLayer=dragControl=-1;
+        dragLayer=dragMarker=panLayer=dragControl=-1; dragFromWaveform=false;
     }
     void changeBoundary(int index,int marker,double position,bool snapping,bool dragging)
     {
@@ -1207,7 +1242,7 @@ private:
             menu.addSectionHeader("Root note");
             for (int octave=0;octave<11;++octave)
             {
-                juce::PopupMenu group;
+                juce::PopupMenu group; group.setLookAndFeel(&look);
                 for(int note=octave*12;note<juce::jmin(128,(octave+1)*12);++note)
                     group.addItem(note+1,noteName(note),true,note==current);
                 menu.addSubMenu("Octave " + juce::String(octave-2),group);
@@ -1238,10 +1273,10 @@ private:
                          || Rect(184,7,22,21).contains(local) || Rect(237,7,59,21).contains(local)
                          || Rect(302,7,67,21).contains(local) || soloBounds().contains(local)
                          || (removeSampleBounds().contains(local) && canRemoveSample(i))
-                         || (previews[i].loaded && visibleText({13,213,426,17},previews[i].name,10).contains(local)))
+                         || (previews[i].loaded && visibleText({13,221,426,17},previews[i].name,filenameFontSize,true).contains(local)))
                     shape=juce::MouseCursor::PointingHandCursor;
                 else if (previews[i].loaded && (boundaryReadout(i,local)>=0 || markerAt(i,local)>=0)) shape=juce::MouseCursor::LeftRightResizeCursor;
-                else if (previews[i].loaded && Rect(13,205,426,6).contains(local)) shape=juce::MouseCursor::DraggingHandCursor;
+                else if (previews[i].loaded && Rect(13,213,426,6).contains(local)) shape=juce::MouseCursor::DraggingHandCursor;
             }
         }
         if(e.eventComponent==this && sequencers)
@@ -1254,14 +1289,14 @@ private:
                 if(seqLengthHit(layer,pos)) shape=juce::MouseCursor::LeftRightResizeCursor;
                 else if(seqRateHit(layer,pos)) shape=juce::MouseCursor::UpDownResizeCursor;
                 else if(seqHit(pos,step,lane)) shape=lane<2?juce::MouseCursor::UpDownResizeCursor:juce::MouseCursor::PointingHandCursor;
-                else if(seqOnHit(pos) || seqSyncHit(pos) || seqActionAt(pos)>=0 || Rect(21,seqY+177,89,24).contains(pos)) shape=juce::MouseCursor::PointingHandCursor;
+                else if(seqOnHit(layer,pos) || seqSyncHit(pos) || seqActionAt(pos)>=0 || Rect(21,seqY+177,89,24).contains(pos)) shape=juce::MouseCursor::PointingHandCursor;
             }
         }
         if(e.eventComponent==this)
         {
             if(learnMode) {shape=juce::MouseCursor::NormalCursor; visitMidiTargets(e.getPosition(),[&](const juce::String&,Rect,bool,bool hit){if(hit) shape=juce::MouseCursor::PointingHandCursor;});}
             else if(masterHit(e.getPosition())) shape=juce::MouseCursor::LeftRightResizeCursor;
-            if(Rect(763,12,28,28).contains(e.getPosition())) shape=juce::MouseCursor::PointingHandCursor;
+            if(Rect(877,12,28,28).contains(e.getPosition())) shape=juce::MouseCursor::PointingHandCursor;
         }
         if(e.eventComponent==this && (Rect(318,12,28,28).contains(e.getPosition()) || Rect(350,12,260,28).contains(e.getPosition()) || Rect(614,12,28,28).contains(e.getPosition()) || Rect(653,12,28,28).contains(e.getPosition()))) shape=juce::MouseCursor::PointingHandCursor;
         setMouseCursor(juce::MouseCursor(shape));
@@ -1275,8 +1310,8 @@ private:
         else if (c==&seqButton) next="SEQUENCERS | Switch between the sample players and both sequencers.";
         else if (c==&settingsButton || c==&theme || (c != nullptr && theme.isParentOf(c))) next="THEME | Select a component colour and customise the interface.";
         else if(c==&presetBrowser || (c!=nullptr && presetBrowser.isParentOf(c))) next="PRESET BROWSER | Select a folder, audition a preset or manage Favourites.";
-        else if(c==this && Rect(318,12,368,28).contains(e.getPosition())) next="PRESET | Browse sounds; right-click the name or list icon for the preset menu.";
-        else if(c==this && Rect(763,12,28,28).contains(e.getPosition())) next="MIDI LEARN | Assign MIDI CC controllers to visible parameters.";
+        else if(c==this && presetHeaderHit(e.getPosition())) next="PRESET | Browse sounds; right-click the name or list icon for the preset menu.";
+        else if(c==this && Rect(877,12,28,28).contains(e.getPosition())) next="MIDI LEARN | Assign MIDI CC controllers to visible parameters.";
         else if(c==this && masterHit(e.getPosition())) next="MASTER VOLUME | Final stereo output gain, including delay.";
         else if(c==this && learnMode) {next="MIDI LEARN | Click a control to assign; right-click to clear."; visitMidiTargets(e.getPosition(),[&](const juce::String& id,Rect,bool,bool hit){if(hit) next="MIDI LEARN | "+processor.parameters.getParameter(id)->getName(60)+"; click to arm, right-click to clear.";});}
         else if (c==this && sequencers) next=sequenceHelp(e.getPosition());
@@ -1284,7 +1319,7 @@ private:
         {
             const auto position = e.getEventRelativeTo(this).getPosition();
             const int index = sampleAt(position);
-            if (Rect(304,429,318,80).contains(position))
+            if (Rect(304,437,318,82).contains(position))
             {
                 const int dc=controlAt(2,position), toggle=delayToggleAt(position);
                 next=dc>=0?controlHelp(2,dc):toggle>=0?controlHelp(2,toggle):"DELAY | Shared stereo send delay.";
@@ -1308,8 +1343,8 @@ private:
                 else if (boundaryReadout(index,local)==2) next="LOOP START | First source sample in the loop; drag, wheel or enter a position.";
                 else if (boundaryReadout(index,local)==3) next="LOOP END | Exclusive loop boundary in source samples; drag, wheel or enter a position.";
                 else if (boundaryReadout(index,local)==4) next="XFADE | Smooth forward/reverse loop wraps, up to 100 ms.";
-                else if (previews[index].loaded && visibleText({13,213,426,17},previews[index].name,10).contains(local)) next="SAMPLE FILE | Click the filename to open its containing folder.";
-                else if (Rect(8,35,436,178).contains(local)) next=!previews[index].loaded?"WAVEFORM | Load or drop a sample to display its waveform.":Rect(13,205,426,6).contains(local)?"WAVEFORM VIEW | Drag the overview to scroll the zoomed waveform.":"WAVEFORM | ADSR preview at root pitch; drag markers, wheel zooms, Shift-wheel scrolls.";
+                else if (previews[index].loaded && visibleText({13,221,426,17},previews[index].name,filenameFontSize,true).contains(local)) next="SAMPLE FILE | Click the filename to open its containing folder.";
+                else if (Rect(8,35,436,186).contains(local)) next=!previews[index].loaded?"WAVEFORM | Load or drop a sample to display its waveform.":Rect(13,213,426,6).contains(local)?"WAVEFORM VIEW | Drag the overview to scroll the zoomed waveform.":"WAVEFORM | ADSR preview at root pitch; drag markers, wheel zooms, Shift-wheel scrolls.";
                 else next="SAMPLE | Independent pitched playback, amplitude envelope, filter and modulation.";
             }
         }
@@ -1324,7 +1359,7 @@ private:
         if(current%25!=0) menu.addItem(current,juce::String(current)+"% (current)",true,true);
         menu.addSeparator(); menu.addItem(1,"Set as Default");
         juce::Component::SafePointer<Canvas> safe(this);
-        menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&logoButton).withMinimumWidth(75).withStandardItemHeight(19),
+        menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&logoButton).withMinimumWidth(75).withStandardItemHeight(24),
             [safe](int id) mutable { if (safe==nullptr) return; if(id==1) { safe->help=safe->processor.saveDefaultZoom()?"GUI ZOOM | Default size saved.":"GUI ZOOM | Unable to save default size."; safe->repaint(); } else if(id>=75 && id<=300) safe->zoomCallback(id); });
     }
     void drawLayerSurround(juce::Graphics& g,int index)
@@ -1333,13 +1368,13 @@ private:
         juce::Path outline;
         if(index==0)
         {
-            outline.startNewSubPath(8.5f,63.5f); outline.lineTo(459.5f,63.5f); outline.lineTo(459.5f,422.5f);
-            outline.lineTo(297.5f,422.5f); outline.lineTo(297.5f,508.5f); outline.lineTo(8.5f,508.5f);
+            outline.startNewSubPath(8.5f,63.5f); outline.lineTo(459.5f,63.5f); outline.lineTo(459.5f,430.5f);
+            outline.lineTo(297.5f,430.5f); outline.lineTo(297.5f,518.5f); outline.lineTo(8.5f,518.5f);
         }
         else
         {
-            outline.startNewSubPath(466.5f,63.5f); outline.lineTo(917.5f,63.5f); outline.lineTo(917.5f,508.5f);
-            outline.lineTo(628.5f,508.5f); outline.lineTo(628.5f,422.5f); outline.lineTo(466.5f,422.5f);
+            outline.startNewSubPath(466.5f,63.5f); outline.lineTo(917.5f,63.5f); outline.lineTo(917.5f,518.5f);
+            outline.lineTo(628.5f,518.5f); outline.lineTo(628.5f,430.5f); outline.lineTo(466.5f,430.5f);
         }
         outline.closeSubPath(); const auto path=outline.createPathWithRoundedCorners(5.f);
         g.setColour(colour(palette,panel)); g.fillPath(path);
@@ -1373,8 +1408,8 @@ private:
         const auto centre=remove.toFloat().getCentre();
         g.drawLine(centre.x-4.f,centre.y-4.f,centre.x+4.f,centre.y+4.f,1.4f);
         g.drawLine(centre.x-4.f,centre.y+4.f,centre.x+4.f,centre.y-4.f,1.4f);
-        panelAt(g,{x+8,y+35,436,197},palette,inset,4);
-        g.setColour(colour(palette,track)); g.drawHorizontalLine(y+121,static_cast<float>(x+13),static_cast<float>(x+439));
+        panelAt(g,{x+8,y+35,436,205},palette,inset,4);
+        g.setColour(colour(palette,track)); g.drawHorizontalLine(y+125,static_cast<float>(x+13),static_cast<float>(x+439));
         const auto& preview = previews[index];
         if (preview.loaded)
         {
@@ -1387,13 +1422,13 @@ private:
             for (int px=0;px<426;++px)
             {
                 const auto range=waveColumns[index][static_cast<std::size_t>(px)];
-                const float top=static_cast<float>(y+121)-range.getEnd()*78.0f;
-                const float bottom=static_cast<float>(y+121)-range.getStart()*78.0f;
+                const float top=static_cast<float>(y+125)-range.getEnd()*82.0f;
+                const float bottom=static_cast<float>(y+125)-range.getStart()*82.0f;
                 g.drawVerticalLine(x+13+px,top,juce::jmax(top+1.0f,bottom));
             }
             g.setColour(colour(palette,inset).withAlpha(.65f));
-            g.fillRect(static_cast<float>(x+13),static_cast<float>(y+41),left-(x+13),161.f);
-            g.fillRect(right,static_cast<float>(y+41),static_cast<float>(x+439)-right,161.f);
+            g.fillRect(static_cast<float>(x+13),static_cast<float>(y+41),left-(x+13),169.f);
+            g.fillRect(right,static_cast<float>(y+41),static_cast<float>(x+439)-right,169.f);
             drawEnvelope(g,index,x,y,r,frames);
             if (playheads[index]>=0.0f)
             {
@@ -1401,7 +1436,7 @@ private:
                 if (head>=0.0 && head<=1.0)
                 {
                     g.setColour(colour(palette,playheadCursor));
-                    g.drawVerticalLine(x+13+juce::roundToInt(426*head),static_cast<float>(y+41),static_cast<float>(y+202));
+                    g.drawVerticalLine(x+13+juce::roundToInt(426*head),static_cast<float>(y+41),static_cast<float>(y+210));
                 }
             }
             for (int marker=0;marker<2;++marker)
@@ -1410,7 +1445,7 @@ private:
                 if (pos<0.0 || pos>1.0) continue;
                 const float mx=static_cast<float>(x+13+426*pos);
                 g.setColour(colour(palette,samplerTheme::cursor));
-                g.drawLine(mx,static_cast<float>(y+41),mx,static_cast<float>(y+202),1.5f);
+                g.drawLine(mx,static_cast<float>(y+41),mx,static_cast<float>(y+210),1.5f);
                 g.fillPath(markerHandle(marker,mx,static_cast<float>(y)));
             }
             if(showLoop(index))
@@ -1422,24 +1457,24 @@ private:
                     if(pos<0.0 || pos>1.0) continue;
                     const float mx=static_cast<float>(x+13+426*pos);
                     g.setColour(colour(palette,inset));
-                    g.drawLine(mx,static_cast<float>(y+49),mx,static_cast<float>(y+194),5.f);
+                    g.drawLine(mx,static_cast<float>(y+49),mx,static_cast<float>(y+202),3.f);
                     g.setColour(colour(palette,loopRole));
-                    g.drawLine(mx,static_cast<float>(y+49),mx,static_cast<float>(y+194),3.f);
+                    g.drawLine(mx,static_cast<float>(y+49),mx,static_cast<float>(y+202),2.f);
                     g.fillPath(markerHandle(marker,mx,static_cast<float>(y)));
                 }
             }
-            g.setColour(colour(palette,track)); g.fillRoundedRectangle(static_cast<float>(x+13),static_cast<float>(y+205),426.f,6.f,2.f);
+            g.setColour(colour(palette,track)); g.fillRoundedRectangle(static_cast<float>(x+13),static_cast<float>(y+213),426.f,6.f,2.f);
             g.setColour(colour(palette,role).withAlpha(.8f));
             const float thumbWidth=std::max(4.0f,static_cast<float>(426*v.span));
             const float thumbLeft=std::clamp(static_cast<float>(x+13+426*(v.left+v.span*.5))-thumbWidth*.5f,static_cast<float>(x+13),static_cast<float>(x+439)-thumbWidth);
-            g.fillRoundedRectangle(thumbLeft,static_cast<float>(y+205),thumbWidth,6.f,2.f);
-            textAt(g,preview.name,{x+13,y+213,426,17},colour(palette,value),10);
+            g.fillRoundedRectangle(thumbLeft,static_cast<float>(y+213),thumbWidth,6.f,2.f);
+            textAt(g,preview.name,{x+13,y+221,426,17},colour(palette,value),filenameFontSize,true);
         }
-        else textAt(g,preview.error.isNotEmpty()?"SAMPLE MISSING / UNREADABLE":"NO SAMPLE LOADED",{x+15,y+48,422,161},colour(palette,text),12,true);
-        for(int i=0;i<7;++i) { int dx=x+8+i*62; textAt(g,editName(i),{dx,y+235,62,15},colour(palette,text),10,true); textAt(g,editValue(index,i),{dx,y+251,62,15},colour(palette,value),11); }
-        panelAt(g,{x+8,y+272,218,82},palette,inset); panelAt(g,{x+232,y+272,212,82},palette,inset);
-        textAt(g,"AMP ENVELOPE",{x+15,y+275,204,13},colour(palette,role),10,true);
-        textAt(g,"CUTOFF / PAN MOD",{x+238,y+275,198,13},colour(palette,role),10,true);
+        else textAt(g,preview.error.isNotEmpty()?"SAMPLE MISSING / UNREADABLE":"NO SAMPLE LOADED",{x+15,y+48,422,169},colour(palette,text),12,true);
+        for(int i=0;i<7;++i) { int dx=x+8+i*62; textAt(g,editName(i),{dx,y+243,62,15},colour(palette,text),10,true); textAt(g,editValue(index,i),{dx,y+259,62,15},colour(palette,value),valueFontSize,true); }
+        panelAt(g,{x+8,y+280,218,82},palette,inset); panelAt(g,{x+232,y+280,212,82},palette,inset);
+        textAt(g,"AMP ENVELOPE",{x+15,y+283,204,13},colour(palette,role),10,true);
+        textAt(g,"CUTOFF / PAN MOD",{x+238,y+283,198,13},colour(palette,role),10,true);
         const char* ampNames[]={"A","D","S","R"};
         for(int i=0;i<4;++i) { drawControl(g,x,y,index,i,role,ampNames[i]); drawControl(g,x,y,index,9+i,role,controlTitle(index,9+i)); }
     }
@@ -1456,11 +1491,11 @@ private:
             const auto phase=reverse?1.-points[i].phase:points[i].phase;
             const double position=(r.start+phase*(r.end-r.start))/frames;
             const auto px=static_cast<float>(x+13+426*views[index].x(position));
-            const auto py=static_cast<float>(y+194-145*points[i].level);
+            const auto py=static_cast<float>(y+202-153*points[i].level);
             if(i==0) path.startNewSubPath(px,py); else path.lineTo(px,py);
         }
         juce::Graphics::ScopedSaveState save(g);
-        g.reduceClipRegion(Rect(x+13,y+41,426,161));
+        g.reduceClipRegion(Rect(x+13,y+41,426,169));
         const auto ink=colour(palette,index==0?envelope1:envelope2);
         g.setColour(colour(palette,inset).withAlpha(.75f)); g.strokePath(path,juce::PathStrokeType(4.f,juce::PathStrokeType::curved,juce::PathStrokeType::rounded));
         g.setColour(ink); g.strokePath(path,juce::PathStrokeType(1.6f,juce::PathStrokeType::curved,juce::PathStrokeType::rounded));
@@ -1469,9 +1504,9 @@ private:
     {
         const int x=8+458*index,y=63, left=index==0?8:628;
         const auto role=index==0?layer1:layer2;
-        panelAt(g,{left+6,423,154,80},palette,inset); panelAt(g,{left+166,423,118,80},palette,inset);
-        textAt(g,"FILTER",{left+10,426,90,13},colour(palette,role),10,true,juce::Justification::centredLeft);
-        textAt(g,"OUTPUT",{left+172,426,108,13},colour(palette,role),10,true,juce::Justification::centredLeft);
+        panelAt(g,{left+6,431,154,82},palette,inset); panelAt(g,{left+166,431,118,82},palette,inset);
+        textAt(g,"FILTER",{left+10,434,90,13},colour(palette,role),10,true,juce::Justification::centredLeft);
+        textAt(g,"OUTPUT",{left+172,434,108,13},colour(palette,role),10,true,juce::Justification::centredLeft);
         const char* types[]={"LP","HP","BP"};
         for(int c=1;c<=3;++c)
         {
@@ -1490,11 +1525,12 @@ private:
     }
     void drawDelay(juce::Graphics& g)
     {
-        panelAt(g,{304,429,318,80},palette,inset);
-        textAt(g,"SYNC",{357,432,34,13},colour(palette,text),9,true);
-        g.setColour(colour(palette,paramValue(2,"sync")>.5f?sync:track)); g.fillEllipse(394,434,8,8);
-        textAt(g,"DELAY",{409,432,65,13},colour(palette,accent),11,true);
-        g.setColour(colour(palette,paramValue(2,"enabled")>.5f?active:track)); g.fillEllipse(478,434,8,8);
+        panelAt(g,{304,437,318,82},palette,inset);
+        const auto label=delaySyncLabel();
+        textAt(g,"SYNC",label,colour(palette,text),10,true,juce::Justification::centredLeft);
+        g.setColour(colour(palette,paramValue(2,"sync")>.5f?sync:track)); g.fillEllipse(syncLed(label).toFloat());
+        textAt(g,"DELAY",delayTitle(),colour(palette,accent),11,true);
+        g.setColour(colour(palette,paramValue(2,"enabled")>.5f?active:track)); g.fillEllipse(delayLed().toFloat());
         for(int i=0;i<5;++i) { const int c=i==1 && paramValue(2,"sync")>.5f?5:i; drawControl(g,0,0,2,c,i==0?layer1:i==4?layer2:accent,controlTitle(2,c)); }
     }
     // All sequencer drawing and hit-testing share the same grid coordinates.
@@ -1517,8 +1553,11 @@ private:
     static Rect seqLengthBounds() {return {gridX,seqY+12,gridW,4};}
     bool seqLengthHit(int layer,juce::Point<int> p) const { const auto x=gridX+static_cast<int>(actual(sequenceControl(layer,3)))*cellW; return seqLengthBounds().contains(p) || juce::Point<float>(static_cast<float>(x),static_cast<float>(seqY+14)).getDistanceFrom(p.toFloat())<=5.f; }
     static Rect seqRateBounds() {return {21,seqY+55,83,71};}
-    static bool seqOnHit(juce::Point<int> p) {return ledLabelHit(p,{24,seqY+32,9,9},{38,seqY+26,42,20},"ON",10);}
-    static bool seqSyncHit(juce::Point<int> p) {return ledLabelHit(p,{25,seqY+137,8,8},{37,seqY+131,75,20},"SYNC",10);}
+    static Rect seqTitleLabel() {return {34,seqY+7,65,18};}
+    static Rect seqOnLed() {return {20,seqY+11,9,9};}
+    static bool seqOnHit(int layer,juce::Point<int> p) {return ledLabelHit(p,seqOnLed(),seqTitleLabel(),"SEQ "+juce::String(layer+1),13);}
+    static Rect seqSyncLabel() {return syncLabel(seqRateBounds().getCentreX(),seqY+141);}
+    static bool seqSyncHit(juce::Point<int> p) {const auto label=seqSyncLabel(); return ledLabelHit(p,syncLed(label),label,"SYNC",10);}
     juce::String seqRateValue(int layer) const {const int rate=std::clamp(static_cast<int>(actual(sequenceControl(layer,2))),0,samplerSequence::rateCount-1); return actual(sequenceControl(layer,1))>.5f?juce::String(samplerSequence::rateNames[rate]):juce::String(samplerSequence::beats[rate]*500.,1)+" ms";}
     bool seqRateHit(int layer,juce::Point<int> p) const {return dialHit(seqRateBounds(),p,"RATE",seqRateValue(layer));}
     juce::RangedAudioParameter* sequenceControl(int layer,int c) const {return processor.parameters.getParameter(SamplerAudioProcessor::sequenceControlID(layer,c));}
@@ -1867,7 +1906,7 @@ private:
             else if(e.mods.isPopupMenu()) sequenceMenu(layer,-1,-1);
             else if(e.mods.isLeftButtonDown()) { seqRateOrigin=static_cast<int>(actual(sequenceControl(layer,2))); seqRateDragY=pos.y; beginSequenceDrag(layer,sequenceControl(layer,2),-2,-1,pos); }
         }
-        else if(seqOnHit(pos) && e.mods.isLeftButtonDown()) setSeqValue(sequenceControl(layer,0),actual(sequenceControl(layer,0))>.5f?0.f:1.f);
+        else if(seqOnHit(layer,pos) && e.mods.isLeftButtonDown()) setSeqValue(sequenceControl(layer,0),actual(sequenceControl(layer,0))>.5f?0.f:1.f);
         else if(seqSyncHit(pos) && e.mods.isLeftButtonDown()) setSeqValue(sequenceControl(layer,1),actual(sequenceControl(layer,1))>.5f?0.f:1.f);
         else if(e.mods.isLeftButtonDown() && Rect(21,seqY+177,89,24).contains(pos)) openPatternMenu(layer);
         else if(const int action=seqActionAt(pos); action>=0 && e.mods.isLeftButtonDown())
@@ -1919,7 +1958,7 @@ private:
     {
         const int layer=sequenceAt(pos); if(layer<0) return "SEQUENCERS | Independent melodic patterns for each sample player.";
         pos=sequenceLocal(layer,pos);
-        if(seqOnHit(pos)) return "SEQUENCE "+juce::String(layer+1)+" | Hold a MIDI key to trigger the melodic pattern instead of direct playback.";
+        if(seqOnHit(layer,pos)) return "SEQUENCE "+juce::String(layer+1)+" | Hold a MIDI key to trigger the melodic pattern instead of direct playback.";
         if(seqRateHit(layer,pos)) return "RATE | 1/64T to two bars; drag, wheel or right-click.";
         if(seqSyncHit(pos)) return "SYNC | Follow host tempo; when off use a fixed 120 BPM clock.";
         if(seqLengthHit(layer,pos)) return "LENGTH | Drag to select one to 32 steps.";
@@ -1944,16 +1983,18 @@ private:
     void drawSequence(juce::Graphics& g, Rect b, int index)
     {
         const auto role=index==0?layer1:layer2; const int x=b.getX(),y=b.getY(); panelAt(g,b,palette);
+        g.setColour(colour(palette,role).withAlpha(.65f)); g.drawRoundedRectangle(b.toFloat().reduced(.5f),5.f,1.f);
         const auto pattern=processor.sequencePattern(index);
         const int playing=processor.sequencePlayhead(index);
-        textAt(g,"SEQ "+juce::String(index+1),{x+10,y+7,83,18},colour(palette,role),13,true);
-        g.setColour(colour(palette,pattern.enabled?active:track)); g.fillEllipse(static_cast<float>(x+16),static_cast<float>(y+32),9,9);
-        textAt(g,"ON",{x+30,y+26,42,20},colour(palette,text),10,true,juce::Justification::centredLeft);
+        const int dy=index*seqGap;
+        textAt(g,"SEQ "+juce::String(index+1),seqTitleLabel().translated(0,dy),colour(palette,role),13,true,juce::Justification::centredLeft);
+        g.setColour(colour(palette,pattern.enabled?active:track)); g.fillEllipse(seqOnLed().translated(0,dy).toFloat());
         const int rate=std::clamp(pattern.rate,0,samplerSequence::rateCount-1);
         const juce::String rateValue=pattern.sync?juce::String(samplerSequence::rateNames[rate]):juce::String(samplerSequence::beats[rate]*500.,1)+" ms";
         dialAt(g,{x+13,y+55,83,71},palette,role,"RATE",rateValue,static_cast<float>(rate)/(samplerSequence::rateCount-1),inset,text);
-        g.setColour(colour(palette,pattern.sync?sync:track)); g.fillEllipse(static_cast<float>(x+17),static_cast<float>(y+137),8,8);
-        textAt(g,"SYNC",{x+29,y+131,75,20},colour(palette,text),10,true,juce::Justification::centredLeft);
+        const auto label=seqSyncLabel().translated(0,dy);
+        g.setColour(colour(palette,pattern.sync?sync:track)); g.fillEllipse(syncLed(label).toFloat());
+        textAt(g,"SYNC",label,colour(palette,text),10,true,juce::Justification::centredLeft);
         boxAt(g,{x+13,y+177,89,24},palette,"PATTERN",text);
         textAt(g,"LEN",{x+105,y+6,32,14},colour(palette,text),10,true,juce::Justification::centredRight);
         g.setColour(colour(palette,track)); g.fillRoundedRectangle(static_cast<float>(gridX),static_cast<float>(y+12),640,4,2);
@@ -1965,7 +2006,7 @@ private:
         for(int i=0;i<32;++i)
         {
             const int cx=gridX+i*cellW; const bool lit=pattern.enabled && i<pattern.length;
-            if(i%4==0) textAt(g,juce::String(i+1),{cx,y+21,cellW,13},colour(palette,value),9);
+            if(i%4==0) textAt(g,juce::String(i+1),{cx,y+21,cellW,13},colour(palette,value),stepValueFontSize,true);
             panelAt(g,{cx,y+38,cellW-1,17},palette,inset,2);
             const auto& step=pattern.steps[static_cast<std::size_t>(i)];
             if(step.glide)
@@ -1991,7 +2032,7 @@ private:
                     g.setColour(colour(palette,text).withAlpha(lit?1.f:.5f));
                     const auto c=cell.toFloat().getCentre(); g.fillEllipse(c.x-1.3f,c.y-1.3f,2.6f,2.6f);
                 }
-                else textAt(g,juce::String(values[r]),cell,colour(palette,text).withAlpha(lit?1.f:.5f),10);
+                else textAt(g,juce::String(values[r]),cell,colour(palette,text).withAlpha(lit?1.f:.5f),stepValueFontSize,true);
                 if(i==playing) {g.setColour(colour(palette,playheadCursor)); g.drawRoundedRectangle(cell.toFloat().reduced(.5f),2,1);}
             }
         }
@@ -2007,14 +2048,14 @@ private:
     template<class Visitor> void visitMidiTargets(juce::Point<int> pos,Visitor&& visit) const
     {
         const auto add=[&](const juce::String& id,Rect bounds,bool hit,bool circle=false){visit(id,bounds, circle,hit);};
-        add(SamplerAudioProcessor::masterVolumeID,{798,17,101,31},masterHit(pos));
+        add(SamplerAudioProcessor::masterVolumeID,{726,17,101,31},masterHit(pos));
         if(sequencers)
         {
             for(int i=0;i<2;++i)
             {
                 const auto local=sequenceLocal(i,pos); const int dy=i*seqGap;
-                add(SamplerAudioProcessor::sequenceControlID(i,0),Rect(24,seqY+26,42,20).translated(0,dy),seqOnHit(local));
-                add(SamplerAudioProcessor::sequenceControlID(i,1),Rect(25,seqY+131,83,20).translated(0,dy),seqSyncHit(local));
+                add(SamplerAudioProcessor::sequenceControlID(i,0),seqOnLed().getUnion(visibleText(seqTitleLabel(),"SEQ "+juce::String(i+1),13,true,true)).translated(0,dy),seqOnHit(i,local));
+                add(SamplerAudioProcessor::sequenceControlID(i,1),syncLed(seqSyncLabel()).getUnion(seqSyncLabel()).translated(0,dy),seqSyncHit(local));
                 add(SamplerAudioProcessor::sequenceControlID(i,2),seqRateBounds().translated(0,dy).withTrimmedTop(14).withTrimmedBottom(14).withSizeKeepingCentre(38,38),seqRateHit(i,local),true);
                 add(SamplerAudioProcessor::sequenceControlID(i,3),seqLengthBounds().translated(0,dy).expanded(0,4),seqLengthHit(i,local));
                 for(int step=0;step<samplerSequence::stepCount;++step) for(int lane=0;lane<samplerSequence::laneCount;++lane)
@@ -2033,8 +2074,8 @@ private:
             if(i==2)
             {
                 for(int j=0;j<5;++j) dial(j==1 && paramValue(2,"sync")>.5f?5:j);
-                parameter("enabled",{409,432,77,13},delayToggleAt(local)==6);
-                parameter("sync",{357,432,45,13},delayToggleAt(local)==7); continue;
+                parameter("enabled",delayEnableHit(),delayToggleAt(local)==6);
+                parameter("sync",syncLed(delaySyncLabel()).getUnion(delaySyncLabel()),delayToggleAt(local)==7); continue;
             }
             for(int c=0;c<SamplerAudioProcessor::layerControlCount;++c) if(c!=4) dial(c);
             parameter("filter",filterBounds(i,1).getUnion(filterBounds(i,3)),filterAt(i,local)>0);
@@ -2045,7 +2086,7 @@ private:
             {
                 if(field>=2 && !previews[i].loaded) continue;
                 const int x=8+62*field;
-                const auto b=visibleText({x,235,62,15},editName(field),10,true).getUnion(visibleText({x,251,62,15},editValue(i,field),11));
+                const auto b=visibleText({x,243,62,15},editName(field),10,true).getUnion(visibleText({x,259,62,15},editValue(i,field),valueFontSize,true));
                 parameter(field==0?"root":field==1?"tune":markerID(field-2),b,editHit(i,field,local) || (field>=2 && field<6 && markerAt(i,local)==field-2));
             }
         }
@@ -2093,6 +2134,7 @@ private:
     std::array<std::array<juce::Range<float>,426>,2> waveColumns {};
     std::array<bool,2> snap {{true,true}};
     int dragLayer=-1,dragMarker=-1,panLayer=-1,dragX=0,dragControl=-1,dragY=0;
+    bool dragFromWaveform=false;
     int numberLayer=-1,numberControl=-1; bool numberBoundary=false;
     juce::TextEditor numberEntry;
     double dragOrigin=0.0;
@@ -2103,7 +2145,7 @@ private:
     juce::File copiedPreset;
     bool closing=false;
     juce::Image logo;
-    Rect logoHit {22,5,135,43};
+    Rect logoHit {10,5,135,43};
     ThemeLook look;
     HeaderButton logoButton, seqButton, settingsButton;
     ThemeWindow theme;

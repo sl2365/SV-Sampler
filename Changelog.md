@@ -1,5 +1,21 @@
 # Changelog
 
+## v1.20.6 — Compact bold readouts
+
+- Reduce oversized main-canvas bold text to 10.5 px for rotary/sample values and help, and 10 px for master volume, filenames and sequencer step values/numbers. Match the visual proportions in the SV-Drummer comparison rather than copying its nominal font size. Use shared font constants for matching mouse and MIDI Learn geometry. Preserve popup menus, Theme Editor typography, layout, colours, parameters and DSP.
+
+## v1.20.5 — Logo version alignment
+
+- Right-align the version readout to the fitted visible logo edge and align it with the bottom of the logo, using the transparent lower-right area. Preserve the logo dimensions, zoom hit area and all other header geometry. No DSP or parameter changes.
+
+## v1.20.4 — Interface precision and readability
+
+- Revised header arrangement, separator, logo/version space, sequencer icon and LED groups.
+- Matched SV-Drummer popup sizing and bold 12.5 px readouts; enlarged theme list and RGB captions.
+- Increased waveform height by 8 px and matched page-to-help-strip clearance; coloured sequencer surrounds.
+- Thinner loop cursors, visible and draggable only while LOOP is enabled; retained ROOT/TUNE wheel support.
+- No processor, audio parameters, palette roles or DSP changes.
+
 ## v1.20.3 — Plugin-controlled themes
 
 - Remove theme palette serialization and restoration from DAW state, including ignoring palette attributes in older saved states. Retain host recall of per-instance zoom and page, plus audio parameters and sample paths. Keep explicit Set as Default, theme files and portable-first settings storage unchanged. No DSP or parameter schema changes.
