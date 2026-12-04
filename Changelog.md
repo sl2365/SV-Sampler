@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.20.7 — Glide playback highlight
+
+- Draw the existing themed playback outline around the active GLIDE cell in both sequencers, including steps with Glide disabled. Reuse the shared cell geometry; no changes to sequencing, audio parameters or DSP.
+
 ## v1.20.6 — Compact bold readouts
 
 - Reduce oversized main-canvas bold text to 10.5 px for rotary/sample values and help, and 10 px for master volume, filenames and sequencer step values/numbers. Match the visual proportions in the SV-Drummer comparison rather than copying its nominal font size. Use shared font constants for matching mouse and MIDI Learn geometry. Preserve popup menus, Theme Editor typography, layout, colours, parameters and DSP.

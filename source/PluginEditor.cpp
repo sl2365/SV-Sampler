@@ -2007,7 +2007,8 @@ private:
         {
             const int cx=gridX+i*cellW; const bool lit=pattern.enabled && i<pattern.length;
             if(i%4==0) textAt(g,juce::String(i+1),{cx,y+21,cellW,13},colour(palette,value),stepValueFontSize,true);
-            panelAt(g,{cx,y+38,cellW-1,17},palette,inset,2);
+            const auto glideCell=seqCell(i,4).translated(0,y-seqY);
+            panelAt(g,glideCell,palette,inset,2);
             const auto& step=pattern.steps[static_cast<std::size_t>(i)];
             if(step.glide)
             {
@@ -2015,6 +2016,7 @@ private:
                 const float ax=static_cast<float>(cx+4), ay=static_cast<float>(y+46);
                 g.drawLine(ax,ay,ax+10.f,ay,1.5f); g.drawLine(ax+6.f,ay-4.f,ax+10.f,ay,1.5f); g.drawLine(ax+6.f,ay+4.f,ax+10.f,ay,1.5f);
             }
+            if(i==playing) {g.setColour(colour(palette,playheadCursor)); g.drawRoundedRectangle(glideCell.toFloat().reduced(.5f),2,1);}
             const int values[]={step.velocity,step.duration,step.semitone,step.octave};
             for(int r=0;r<4;++r)
             {
