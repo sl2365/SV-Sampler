@@ -68,8 +68,9 @@ public:
     float samplePlayhead(int layer) const { return layers[static_cast<std::size_t>(layer)].playhead.load(); }
     void collectSamples() { for (auto& layer : layers) layer.collect(); }
     float savedBoundary(int layer, int marker) const { return savedBoundaries[layer][marker].load(); }
-    static constexpr int layerControlCount=13;
-    static constexpr const char* layerControlIDs[layerControlCount]={"attack","decay","sustain","release","filter","cutoff","resonance","pan","volume","cutoffRate","cutoffAmount","panRate","panAmount"};
+    static constexpr int layerDialControlCount=13;
+    static constexpr int layerControlCount=15;
+    static constexpr const char* layerControlIDs[layerControlCount]={"attack","decay","sustain","release","filter","cutoff","resonance","pan","volume","cutoffRate","cutoffAmount","panRate","panAmount","cutoffInverted","panInverted"};
     static constexpr int delayControlCount=8;
     static constexpr const char* delayControlIDs[delayControlCount]={"send1","time","feedback","mix","send2","division","enabled","sync"};
     float savedLayerControl(int layer,int control) const { return layer==2?savedDelay[control].load():savedControls[layer][control].load(); }

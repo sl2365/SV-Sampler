@@ -699,7 +699,7 @@ public:
         {
             auto preview = processor.samplePreview(i);
             const float head = processor.samplePlayhead(i);
-            const std::array<float,23> values {{paramValue(i,"root"),paramValue(i,"tune"),paramValue(i,"solo"),paramValue(i,"start"),paramValue(i,"end"),paramValue(i,"loop"),paramValue(i,"mode"),paramValue(i,"loopStart"),paramValue(i,"loopEnd"),paramValue(i,"xfade"),paramValue(i,"attack"),paramValue(i,"decay"),paramValue(i,"sustain"),paramValue(i,"release"),paramValue(i,"filter"),paramValue(i,"cutoff"),paramValue(i,"resonance"),paramValue(i,"pan"),paramValue(i,"volume"),paramValue(i,"cutoffRate"),paramValue(i,"cutoffAmount"),paramValue(i,"panRate"),paramValue(i,"panAmount")}};
+            const std::array<float,25> values {{paramValue(i,"root"),paramValue(i,"tune"),paramValue(i,"solo"),paramValue(i,"start"),paramValue(i,"end"),paramValue(i,"loop"),paramValue(i,"mode"),paramValue(i,"loopStart"),paramValue(i,"loopEnd"),paramValue(i,"xfade"),paramValue(i,"attack"),paramValue(i,"decay"),paramValue(i,"sustain"),paramValue(i,"release"),paramValue(i,"filter"),paramValue(i,"cutoff"),paramValue(i,"resonance"),paramValue(i,"pan"),paramValue(i,"volume"),paramValue(i,"cutoffRate"),paramValue(i,"cutoffAmount"),paramValue(i,"panRate"),paramValue(i,"panAmount"),paramValue(i,"cutoffInverted"),paramValue(i,"panInverted")}};
             audioChanged |= preview.revision != previews[i].revision || head != playheads[i] || values != pitchValues[i];
             const bool newSample=preview.revision != previews[i].revision;
             previews[i] = std::move(preview); playheads[i] = head; pitchValues[i] = values;
@@ -821,6 +821,17 @@ public:
         const int index = controlGroupAt(e.getPosition());
         if (index < 0) return;
         const auto local = e.getPosition() - controlOrigin(index);
+        const int phase=phaseAt(index,local);
+        if(phase>=0)
+        {
+            if(e.mods.isLeftButtonDown())
+            {
+                const auto* id=controlID(index,phase);
+                setParameter(index,id,paramValue(index,id)>.5f?0.f:1.f);
+                repaint();
+            }
+            return;
+        }
         const int control=controlAt(index,local);
         if (control>=0)
         {
@@ -1046,6 +1057,13 @@ private:
         return -1;
     }
     juce::RangedAudioParameter* layerParameter(int index,int c) const {return processor.parameters.getParameter(SamplerAudioProcessor::parameterID(index,controlID(index,c)));}
+    static Rect phaseBounds(int c) {return {c==13?235:427,283,14,14};}
+    static int phaseAt(int index,juce::Point<int> p)
+    {
+        if(index!=0 && index!=1) return -1;
+        for(int c=13;c<15;++c) if(phaseBounds(c).contains(p)) return c;
+        return -1;
+    }
     static Rect controlBounds(int index,int c)
     {
         if(index==2) return {309+(c==5?1:c)*62,454,60,59};
@@ -1083,7 +1101,7 @@ private:
             for(int i=0;i<5;++i) { const int c=i==1 && paramValue(2,"sync")>.5f?5:i; if(dialHit(controlBounds(index,c),p,controlTitle(index,c),controlReadout(index,c))) return c; }
             return -1;
         }
-        for(int c=0;c<SamplerAudioProcessor::layerControlCount;++c)
+        for(int c=0;c<SamplerAudioProcessor::layerDialControlCount;++c)
             if(c!=4 && dialHit(controlBounds(index,c),p,controlTitle(index,c),controlReadout(index,c))) return c;
         return -1;
     }
@@ -1390,7 +1408,7 @@ private:
                 const auto local=e.getPosition()-controlOrigin(i);
                 if(controlAt(i,local)>=0) shape=juce::MouseCursor::UpDownResizeCursor;
                 else if(i==2) { if(delayToggleAt(local)>=0) shape=juce::MouseCursor::PointingHandCursor; }
-                else if (filterAt(i,local)>0 || editHit(i,0,local) || editHit(i,1,local)
+                else if (phaseAt(i,local)>=0 || filterAt(i,local)>0 || editHit(i,0,local) || editHit(i,1,local)
                          || Rect(105,7,48,21).contains(local) || Rect(158,7,22,21).contains(local)
                          || Rect(184,7,22,21).contains(local) || Rect(237,7,59,21).contains(local)
                          || Rect(302,7,67,21).contains(local) || soloBounds().contains(local)
@@ -1458,6 +1476,7 @@ private:
                 else if (removeSampleBounds().contains(local)) next="REMOVE SAMPLE | Unload this sample without deleting its audio file.";
                 else if (editHit(index,0,local)) next="ROOT NOTE | MIDI note that plays at the original sample pitch.";
                 else if (editHit(index,1,local)) next="TUNE | Transpose this player by up to twelve semitones.";
+                else if(phaseAt(index,local)>=0) next=phaseAt(index,local)==13?"CUTOFF LFO PHASE | Switch between normal and inverted filter modulation.":"PAN LFO PHASE | Switch between normal and inverted stereo modulation.";
                 else if(controlAt(index,local)>=0) next=controlHelp(index,controlAt(index,local));
                 else if(filterAt(index,local)>0) next="FILTER | Select low-, high- or band-pass; select the active type again to bypass.";
                 else if (boundaryReadout(index,local)==0) next="START | First source sample; drag, wheel or right-click to enter a position.";
@@ -1608,6 +1627,19 @@ private:
         panelAt(g,{x+8,y+280,218,82},palette,inset); panelAt(g,{x+232,y+280,212,82},palette,inset);
         textAt(g,"AMP ENVELOPE",{x+15,y+283,204,13},colour(palette,role),10,true);
         textAt(g,"CUTOFF / PAN MOD",{x+238,y+283,198,13},colour(palette,role),10,true);
+        for(int c=13;c<15;++c)
+        {
+            const auto b=phaseBounds(c).translated(x,y);
+            panelAt(g,b,palette,inset,3.f);
+            const auto centre=b.toFloat().getCentre();
+            const float direction=paramValue(index,controlID(index,c))>.5f?-1.f:1.f;
+            juce::Path arrow;
+            arrow.startNewSubPath(centre.x-3.f,centre.y+2.f*direction);
+            arrow.lineTo(centre.x,centre.y-3.f*direction);
+            arrow.lineTo(centre.x+3.f,centre.y+2.f*direction);
+            g.setColour(colour(palette,value));
+            g.strokePath(arrow,juce::PathStrokeType(1.3f,juce::PathStrokeType::curved,juce::PathStrokeType::rounded));
+        }
         const char* ampNames[]={"A","D","S","R"};
         for(int i=0;i<4;++i) { drawControl(g,x,y,index,i,role,ampNames[i]); drawControl(g,x,y,index,9+i,role,controlTitle(index,9+i)); }
     }
@@ -2267,7 +2299,8 @@ private:
                 parameter("enabled",delayEnableHit(),delayToggleAt(local)==6);
                 parameter("sync",syncLed(delaySyncLabel()).getUnion(delaySyncLabel()),delayToggleAt(local)==7); continue;
             }
-            for(int c=0;c<SamplerAudioProcessor::layerControlCount;++c) if(c!=4) dial(c);
+            for(int c=0;c<SamplerAudioProcessor::layerDialControlCount;++c) if(c!=4) dial(c);
+            for(int c=13;c<15;++c) parameter(controlID(i,c),phaseBounds(c),phaseBounds(c).contains(local));
             parameter("filter",filterBounds(i,1).getUnion(filterBounds(i,3)),filterAt(i,local)>0);
             parameter("loop",{237,7,59,21},Rect(237,7,59,21).contains(local));
             parameter("mode",{302,7,67,21},Rect(302,7,67,21).contains(local));
@@ -2318,7 +2351,7 @@ private:
     bool sequencers=false;
     juce::String help="SAMPLE | Load a sample into either player, then play MIDI notes.";
     std::array<samplerAudio::Preview,2> previews;
-    std::array<std::array<float,23>,2> pitchValues {};
+    std::array<std::array<float,25>,2> pitchValues {};
     std::array<float,SamplerAudioProcessor::delayControlCount> delayValues {};
     std::array<samplerAudio::WaveViewport,2> views {};
     std::array<std::array<juce::Range<float>,426>,2> waveColumns {};

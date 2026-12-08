@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.20.9 — Independent LFO phase inversion
+
+- Add four independent normal/inverted phase arrow buttons for layer cutoff and pan LFOs. Save and automate each switch, including MIDI Learn; normal is the default. Invert the existing sine output without additional oscillators or changes to phase timing.
+- Append parameters to retain existing IDs and order. Existing saved sounds may omit only the four new phase controls, which restore as normal. No theme schema or pattern changes.
+
 ## v1.20.8 — Shared theme and zoom consistency
 
 - Use `.xml` theme files, sorted recursive Themes-folder Load menu, direct associated-file Save with confirmation, and Save As destination selection. Preserve the 21-role XML schema and plugin-owned palette; old `.theme` files can be renamed manually.

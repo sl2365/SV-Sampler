@@ -33,6 +33,7 @@ public:
     {
         if (next.filter!=settings.filter || next.cutoff!=settings.cutoff || next.resonance!=settings.resonance || next.cutoffAmount!=settings.cutoffAmount || !filterReady)
         { filter.configure(outputRate,next.filter,next.cutoff,next.resonance); filterReady=true; modulationCountdown=0; }
+        if(next.cutoffInverted!=settings.cutoffInverted) modulationCountdown=0;
         if (next.pan!=settings.pan || next.volume!=settings.volume || !gainReady)
         {
             const float vol=std::pow(10.0f,next.volume/20.0f);
@@ -147,7 +148,7 @@ public:
                 {
                     if(modulationCountdown==0)
                     {
-                        const auto hz=settings.cutoff*std::exp2(4.f*settings.cutoffAmount*static_cast<float>(std::sin(cutoffPhase)));
+                        const auto hz=settings.cutoff*std::exp2(4.f*settings.cutoffAmount*static_cast<float>(std::sin(cutoffPhase))*(settings.cutoffInverted?-1.f:1.f));
                         filter.configure(outputRate,settings.filter,hz,settings.resonance); modulationCountdown=16;
                     }
                     --modulationCountdown;
@@ -155,7 +156,7 @@ public:
                 }
                 if(panMod)
                 {
-                    const float pan=std::clamp(settings.pan+settings.panAmount*static_cast<float>(std::sin(panPhase)),-1.f,1.f);
+                    const float pan=std::clamp(settings.pan+settings.panAmount*static_cast<float>(std::sin(panPhase))*(settings.panInverted?-1.f:1.f),-1.f,1.f);
                     goalL=modulationVolume*gain*(pan>0?1.f-pan:1.f); goalR=modulationVolume*gain*(pan<0?1.f+pan:1.f);
                     panPhase+=twoPi*settings.panRate/outputRate; if(panPhase>=twoPi) panPhase-=twoPi;
                 }

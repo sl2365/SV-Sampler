@@ -12,6 +12,22 @@
 
 namespace
 {
+// New additive controls default to normal phase when absent in a saved sound.
+// Never copy values from the currently loaded preset into a restored state.
+void addMissingPhaseDefaults(juce::ValueTree& state)
+{
+    if(!state.hasType("SamplerParameters")) return;
+    for(int layer=0;layer<2;++layer)
+        for(const auto* suffix : {"cutoffInverted","panInverted"})
+        {
+            const auto id=SamplerAudioProcessor::parameterID(layer,suffix);
+            if(state.getChildWithProperty("id",id).isValid()) continue;
+            juce::ValueTree parameter("PARAM");
+            parameter.setProperty("id",id,nullptr);
+            parameter.setProperty("value",0.f,nullptr);
+            state.appendChild(parameter,nullptr);
+        }
+}
 void readPalette(const juce::XmlElement& xml, samplerTheme::Palette& palette)
 {
     for (std::size_t i = 0; i < samplerTheme::count; ++i)
@@ -144,6 +160,13 @@ juce::AudioProcessorValueTreeState::ParameterLayout SamplerAudioProcessor::creat
                     prefix+"Step "+juce::String(step+1)+" "+samplerSequence::laneIDs[lane],
                     samplerSequence::laneMin[lane],samplerSequence::laneMax[lane],samplerSequence::laneInit[lane]));
     }
+    // Append new controls so existing host parameter indices remain unchanged.
+    for(int i=0;i<2;++i)
+    {
+        const auto prefix="Sample "+juce::String(i+1)+" ";
+        layout.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{parameterID(i,"cutoffInverted"),1},prefix+"Cutoff LFO Inverted",false));
+        layout.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID{parameterID(i,"panInverted"),1},prefix+"Pan LFO Inverted",false));
+    }
     return layout;
 }
 juce::String SamplerAudioProcessor::sampleWildcard() { return "*.wav;*.mp3;*.ogg;*.flac;*.aif;*.aiff"; }
@@ -247,7 +270,7 @@ void SamplerAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
     {
         if(!loaded[i]) continue;
         const auto c=[&](int j){return controls[i][j]->load();};
-        layers[i].engine.setControls({{c(0),c(1),c(2)*.01f,c(3)},static_cast<int>(c(4)),c(5),c(6)*.01f,c(7)*.01f,c(8),c(9),c(10)*.01f,c(11),c(12)*.01f});
+        layers[i].engine.setControls({{c(0),c(1),c(2)*.01f,c(3)},static_cast<int>(c(4)),c(5),c(6)*.01f,c(7)*.01f,c(8),c(9),c(10)*.01f,c(11),c(12)*.01f,c(13)>.5f,c(14)>.5f});
     }
     const bool soloed[2]={loaded[0] && solos[0]->load()>.5f,loaded[1] && solos[1]->load()>.5f};
     const bool anySolo=soloed[0] || soloed[1];
@@ -271,7 +294,7 @@ void SamplerAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce:
             sequences[i].reset(); layers[i].engine.reset(); seqWasEnabled[i]=seqEnabled[i]; seqHostWasPlaying[i]=false;
             if(!loaded[i]) continue;
             const auto c=[&](int j){return controls[i][j]->load();};
-            layers[i].engine.setControls({{c(0),c(1),c(2)*.01f,c(3)},static_cast<int>(c(4)),c(5),c(6)*.01f,c(7)*.01f,c(8),c(9),c(10)*.01f,c(11),c(12)*.01f});
+            layers[i].engine.setControls({{c(0),c(1),c(2)*.01f,c(3)},static_cast<int>(c(4)),c(5),c(6)*.01f,c(7)*.01f,c(8),c(9),c(10)*.01f,c(11),c(12)*.01f,c(13)>.5f,c(14)>.5f});
         }
         if(seqEnabled[i])
         {
@@ -506,6 +529,7 @@ juce::String SamplerAudioProcessor::loadPreset(const juce::File& source)
     if(!xml || !resolvePresetSamples(*xml,source,paths)) return "Invalid preset file or sample reference.";
     const auto* param=xml->getChildByName("SamplerParameters");
     auto state=juce::ValueTree::fromXml(*param);
+    addMissingPhaseDefaults(state);
     const auto expected=parameters.copyState();
     if(!state.isValid() || state.getNumChildren()!=expected.getNumChildren()) return "Invalid parameter set.";
     juce::StringArray seen;
@@ -574,7 +598,11 @@ void SamplerAudioProcessor::setStateInformation(const void* data, int size)
             interfaceState.sequencers = xml->getBoolAttribute("sequencers", interfaceState.sequencers);
         }
         if (const auto* param = xml->getChildByName("SamplerParameters"))
-            parameters.replaceState(juce::ValueTree::fromXml(*param));
+        {
+            auto restored=juce::ValueTree::fromXml(*param);
+            addMissingPhaseDefaults(restored);
+            parameters.replaceState(restored);
+        }
         captureSavedBoundaries();
         for (int i=0;i<2;++i)
         {

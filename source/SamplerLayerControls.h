@@ -4,7 +4,7 @@
 namespace samplerAudio
 {
 struct EnvelopeSettings { float attack=0, decay=100, sustain=1, release=5; };
-struct LayerSettings { EnvelopeSettings envelope; int filter=0; float cutoff=20000, resonance=0, pan=0, volume=0; float cutoffRate=1,cutoffAmount=0,panRate=1,panAmount=0; };
+struct LayerSettings { EnvelopeSettings envelope; int filter=0; float cutoff=20000, resonance=0, pan=0, volume=0; float cutoffRate=1,cutoffAmount=0,panRate=1,panAmount=0; bool cutoffInverted=false,panInverted=false; };
 // Stereo topology-preserving state variable filter. Coefficients calculated
 // once per control update, not per sample. Both channels have independent state.
 class LayerFilter
