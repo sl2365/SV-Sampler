@@ -25,7 +25,7 @@ set "BUNDLE_BINARY=%BUILD_DIR%\SVSampler_artefacts\Release\VST3\SV-Sampler.vst3\
 set "FINAL_PLUGIN=%DIST_DIR%\SV-Sampler.vst3"
 
 echo.
-echo SV-Sampler 64-bit VST3 - v1.20.10 Build
+echo SV-Sampler 64-bit VST3 - v1.20.11 Build
 echo ======================================
 echo.
 

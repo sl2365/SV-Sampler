@@ -1629,14 +1629,14 @@ private:
         textAt(g,"CUTOFF / PAN MOD",{x+238,y+283,198,13},colour(palette,role),10,true);
         for(int c=13;c<15;++c)
         {
-            const auto b=phaseBounds(c).translated(x,y);
-            panelAt(g,b,palette,inset,3.f);
-            const auto centre=b.toFloat().getCentre();
+            const auto phaseButton=phaseBounds(c).translated(x,y);
+            panelAt(g,phaseButton,palette,inset,3.f);
+            const auto arrowCentre=phaseButton.toFloat().getCentre();
             const float direction=paramValue(index,controlID(index,c))>.5f?-1.f:1.f;
             juce::Path arrow;
-            arrow.startNewSubPath(centre.x-3.f,centre.y+2.f*direction);
-            arrow.lineTo(centre.x,centre.y-3.f*direction);
-            arrow.lineTo(centre.x+3.f,centre.y+2.f*direction);
+            arrow.startNewSubPath(arrowCentre.x-3.f,arrowCentre.y+2.f*direction);
+            arrow.lineTo(arrowCentre.x,arrowCentre.y-3.f*direction);
+            arrow.lineTo(arrowCentre.x+3.f,arrowCentre.y+2.f*direction);
             g.setColour(colour(palette,value));
             g.strokePath(arrow,juce::PathStrokeType(1.3f,juce::PathStrokeType::curved,juce::PathStrokeType::rounded));
         }
