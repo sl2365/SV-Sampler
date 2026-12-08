@@ -25,7 +25,7 @@ set "BUNDLE_BINARY=%BUILD_DIR%\SVSampler_artefacts\Release\VST3\SV-Sampler.vst3\
 set "FINAL_PLUGIN=%DIST_DIR%\SV-Sampler.vst3"
 
 echo.
-echo SV-Sampler 64-bit VST3 - v1.20.7 Build
+echo SV-Sampler 64-bit VST3 - v1.20.8 Build
 echo ======================================
 echo.
 
@@ -41,7 +41,7 @@ echo.
 echo [1/4] Checking requirements...
 if not exist "%CMAKE_EXE%" goto :missing_cmake
 if not exist "%JUCE_CMAKE%" goto :missing_juce
-for %%F in (CMakeLists.txt PluginProcessor.cpp PluginProcessor.h PluginEditor.cpp PluginEditor.h ThemePalette.h MidiLearnIcon.h CompactRadioStyle.h SamplerVoiceEngine.h SamplerLayerControls.h SamplerSampleSlot.h SamplerWaveformRegion.h SamplerEmbeddedLoop.h SamplerMelodicSequencer.h) do (
+for %%F in (CMakeLists.txt PluginProcessor.cpp PluginProcessor.h PluginEditor.cpp PluginEditor.h ThemePalette.h ThemeHex.h MidiLearnIcon.h CompactRadioStyle.h SamplerVoiceEngine.h SamplerLayerControls.h SamplerSampleSlot.h SamplerWaveformRegion.h SamplerEmbeddedLoop.h SamplerMelodicSequencer.h) do (
     if not exist "%SOURCE_DIR%\%%F" goto :missing_source
 )
 if not exist "%PROJECT_ROOT%Resources\logo.png" goto :missing_logo

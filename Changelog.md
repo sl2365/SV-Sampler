@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.20.8 — Shared theme and zoom consistency
+
+- Use `.xml` theme files, sorted recursive Themes-folder Load menu, direct associated-file Save with confirmation, and Save As destination selection. Preserve the 21-role XML schema and plugin-owned palette; old `.theme` files can be renamed manually.
+- Scale the floating Theme Editor with per-instance GUI zoom; align swatches, preserve the native hex preview at rest and support editable/pasteable RGB hex values.
+- Match Template v0.1.41 logo zoom menu geometry and standard font; show current zoom in the heading and tick matching standard choices. Existing MIDI Learn accent and small SYNC LEDs already comply. No Template-only controls or audio changes.
+
 ## v1.20.7 — Glide playback highlight
 
 - Draw the existing themed playback outline around the active GLIDE cell in both sequencers, including steps with Glide disabled. Reuse the shared cell geometry; no changes to sequencing, audio parameters or DSP.

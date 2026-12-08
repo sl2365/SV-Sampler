@@ -2,6 +2,7 @@
 #include "MidiLearnIcon.h"
 #include "SamplerShareFiles.h"
 #include "SamplerEnvelopePreview.h"
+#include "ThemeHex.h"
 #include <optional>
 #include <vector>
 #include <algorithm>
@@ -102,11 +103,13 @@ void dialAt(juce::Graphics& g, Rect b, const Palette& p, Role indicator,
 class ThemeLook final : public juce::LookAndFeel_V4
 {
 public:
+    explicit ThemeLook(bool zoom=false) : zoomPopup(zoom) {}
     void update(const Palette& p)
     {
         palette = p;
         setColour(juce::PopupMenu::backgroundColourId, colour(p, inset));
         setColour(juce::PopupMenu::textColourId, colour(p, value));
+        if(zoomPopup) setColour(juce::PopupMenu::headerTextColourId, colour(p, value));
         setColour(juce::PopupMenu::highlightedBackgroundColourId, colour(p, panel));
         setColour(juce::PopupMenu::highlightedTextColourId, colour(p, value));
         setColour(juce::ComboBox::backgroundColourId, colour(p, inset));
@@ -122,9 +125,32 @@ public:
         setColour(juce::Slider::textBoxOutlineColourId, colour(p, border));
     }
     juce::Font getPopupMenuFont() override { return juce::LookAndFeel_V4::getPopupMenuFont(); }
+    void getIdealPopupMenuSectionHeaderSizeWithOptions(const juce::String& title, int standardHeight,
+        int& idealWidth, int& idealHeight, const juce::PopupMenu::Options& options) override
+    {
+        if(!zoomPopup) { juce::LookAndFeel_V4::getIdealPopupMenuSectionHeaderSizeWithOptions(title,standardHeight,idealWidth,idealHeight,options); return; }
+        const int rowHeight=options.getStandardItemHeight()>0?options.getStandardItemHeight():standardHeight;
+        getIdealPopupMenuItemSizeWithOptions(title,false,rowHeight,idealWidth,idealHeight,options);
+        if(rowHeight>0) idealHeight=rowHeight;
+    }
+    void drawPopupMenuSectionHeader(juce::Graphics& g,const Rect& area,const juce::String& title) override
+    {
+        if(!zoomPopup) { juce::LookAndFeel_V4::drawPopupMenuSectionHeader(g,area,title); return; }
+        auto font=getPopupMenuFont();
+        font.setHeight(juce::jmin(font.getHeight(),static_cast<float>(area.reduced(1).getHeight())/1.3f));
+        g.setFont(font.boldened()); g.setColour(findColour(juce::PopupMenu::headerTextColourId));
+        g.drawFittedText(title,area.reduced(12,0),juce::Justification::centredLeft,1,1.f);
+    }
+    void drawPopupMenuItem(juce::Graphics& g,const Rect& area,bool separator,bool enabled,bool highlighted,bool ticked,
+        bool submenu,const juce::String& label,const juce::String& shortcut,const juce::Drawable* icon,const juce::Colour* ink) override
+    {
+        const auto bounds=zoomPopup?area.withTrimmedLeft(3).withTrimmedRight(3):area;
+        juce::LookAndFeel_V4::drawPopupMenuItem(g,bounds,separator,enabled,highlighted,ticked,submenu,label,shortcut,icon,ink);
+    }
     void drawPopupMenuBackground(juce::Graphics& g, int w, int h) override
-    { g.fillAll(colour(palette, inset)); g.setColour(colour(palette, accent)); g.drawRect(0,0,w,h,1); }
+    { g.fillAll(colour(palette, inset)); g.setColour(colour(palette, accent)); g.drawRect(0,0,w,h,zoomPopup?2:1); }
 private:
+    bool zoomPopup=false;
     Palette palette = factoryPalette();
 };
 // The colour selector owns the interactive sliders. Only its painted captions
@@ -142,6 +168,22 @@ public:
                        findColour(juce::ColourSelector::labelTextColourId),12.5f,true,juce::Justification::centredRight);
     }
 };
+// Transparent hit target over the original native picker preview. The native
+// preview remains visible at rest; the editor occupies its exact bounds only
+// while editing. Paint the border above both states.
+class ThemeHexPreview final : public juce::Component
+{
+public:
+    std::function<void()> onEdit;
+    void setOutline(juce::Colour c) { outline=c; repaint(); }
+    void paintOverChildren(juce::Graphics& g) override
+    { g.setColour(outline); g.drawRect(getLocalBounds(),1); }
+    void mouseDown(const juce::MouseEvent& e) override
+    { if(e.mods.isLeftButtonDown() && onEdit) onEdit(); }
+private:
+    juce::Colour outline;
+};
+
 class HeaderButton final : public juce::Button
 {
 public:
@@ -410,34 +452,86 @@ class SamplerAudioProcessorEditor::Canvas final : public juce::Component, public
         ThemeWindow(Canvas& c) : owner(c), picker(juce::ColourSelector::showColourAtTop
              | juce::ColourSelector::showSliders | juce::ColourSelector::showColourspace)
         {
-            addAndMakeVisible(roleList); addAndMakeVisible(picker);
+            addAndMakeVisible(scaledControls);
+            scaledControls.setInterceptsMouseClicks(false,true);
+            scaledControls.addAndMakeVisible(roleList); scaledControls.addAndMakeVisible(picker);
+            scaledControls.addAndMakeVisible(hexPreview);
+            hexPreview.setMouseCursor(juce::MouseCursor::IBeamCursor);
+            hexPreview.onEdit=[this]{beginHex();};
+            hexPreview.addChildComponent(hexEditor);
+            hexEditor.setName("Hex colour"); hexEditor.setMultiLine(false);
+            hexEditor.setReturnKeyStartsNewLine(false); hexEditor.setSelectAllWhenFocused(true);
+            hexEditor.setJustification(juce::Justification::centred);
+            hexEditor.setFont(juce::Font(juce::FontOptions(14.f,juce::Font::bold)));
+            hexEditor.setPopupMenuEnabled(true);
+            hexEditor.onTextChange=[this]{applyHex();};
+            hexEditor.onReturnKey=[this]{finishHex();};
+            hexEditor.onEscapeKey=[this]{finishHex();};
+            hexEditor.onFocusLost=[this]{finishHex();};
             roleList.setModel(this);
             roleList.setRowHeight(26);
             roleList.setMultipleSelectionEnabled(false);
             roleList.updateContent();
             roleList.selectRow(0);
-            for (auto* b : {&resetOne, &resetAll, &saveDefault, &load, &save, &saveAs, &close}) addAndMakeVisible(*b);
+            for (auto* b : {&resetOne, &resetAll, &saveDefault, &load, &save, &saveAs, &close}) scaledControls.addAndMakeVisible(*b);
             picker.addChangeListener(this);
-            resetOne.onClick = [this] { const auto i = selected(); owner.processor.setColour(i, roles[i].factory); owner.refresh(); refresh(); };
-            resetAll.onClick = [this] { owner.processor.setPalette(factoryPalette()); owner.refresh(); refresh(); };
-            saveDefault.onClick = [this] { owner.help = owner.processor.saveDefaultTheme() ? "THEME | Default colours saved for new instances." : "THEME | Unable to save default colours."; owner.repaint(); };
-            load.onClick = [this] { owner.chooseShareFile(ShareKind::theme,0,false); };
-            save.onClick = [this] { owner.saveShareFile(ShareKind::theme,0,false); };
-            saveAs.onClick = [this] { owner.saveShareFile(ShareKind::theme,0,true); };
+            resetOne.onClick = [this] { finishHex(); const auto i = selected(); owner.processor.setColour(i, roles[i].factory); owner.refresh(); refresh(); };
+            resetAll.onClick = [this] { finishHex(); owner.processor.setPalette(factoryPalette()); owner.refresh(); refresh(); };
+            saveDefault.onClick = [this] { finishHex(); owner.help = owner.processor.saveDefaultTheme() ? "THEME | Default colours saved for new instances." : "THEME | Unable to save default colours."; owner.repaint(); };
+            load.onClick = [this] { finishHex(); owner.showThemeMenu(&load); };
+            save.onClick = [this] { finishHex(); owner.saveShareFile(ShareKind::theme,0,false); };
+            saveAs.onClick = [this] { finishHex(); owner.saveShareFile(ShareKind::theme,0,true); };
             close.onClick = [this] { owner.showTheme(false); };
             setMouseClickGrabsKeyboardFocus(false);
         }
-        ~ThemeWindow() override { picker.removeChangeListener(this); roleList.setModel(nullptr); }
+        ~ThemeWindow() override
+        {
+            hexPreview.onEdit=nullptr; hexEditor.onTextChange=nullptr; hexEditor.onReturnKey=nullptr;
+            hexEditor.onEscapeKey=nullptr; hexEditor.onFocusLost=nullptr;
+            picker.removeChangeListener(this); roleList.setModel(nullptr);
+        }
+        void setZoomScale(float scale)
+        {
+            scale=juce::jlimit(.75f,3.f,scale);
+            if(std::abs(scale-zoomScale)<.0001f) return;
+            const auto centre=getBounds().getCentre(); zoomScale=scale;
+            setSize(juce::roundToInt(590*scale),juce::roundToInt(420*scale));
+            if(isVisible()) setTopLeftPosition(centre-juce::Point<int>(getWidth()/2,getHeight()/2));
+            resized(); repaint();
+        }
+        void finishHex()
+        {
+            if(!hexEditor.isVisible()) return;
+            // Valid complete values are already applied live. Incomplete input is discarded.
+            hexEditor.setVisible(false);
+            normaliseHex();
+        }
         void refresh()
         {
             picker.setCurrentColour(juce::Colour(owner.palette[selected()]), juce::dontSendNotification);
+            const auto previewColour=juce::Colour(owner.palette[selected()]);
+            const auto ink=previewColour.contrasting();
+            auto outline=colour(owner.palette,border);
+            if(std::abs(outline.getPerceivedBrightness()-previewColour.getPerceivedBrightness())<.12f)
+                outline=previewColour.interpolatedWith(ink,.25f);
+            hexPreview.setOutline(outline);
+            hexEditor.setColour(juce::TextEditor::backgroundColourId,previewColour);
+            hexEditor.applyColourToAllText(ink);
+            hexEditor.setColour(juce::TextEditor::outlineColourId,juce::Colours::transparentBlack);
+            hexEditor.setColour(juce::TextEditor::focusedOutlineColourId,juce::Colours::transparentBlack);
+            hexEditor.setColour(juce::TextEditor::highlightColourId,ink.withAlpha(.25f));
+            hexEditor.setColour(juce::TextEditor::highlightedTextColourId,ink);
+            hexEditor.setColour(juce::CaretComponent::caretColourId,ink);
+            if(!hexEditor.isVisible()) normaliseHex();
             roleList.setColour(juce::ListBox::backgroundColourId, colour(owner.palette,inset));
             for(int row=0;row<getNumRows();++row) roleList.repaintRow(row);
-            repaint();
+            repaint(); picker.repaint();
+            for(auto* button:{&resetOne,&resetAll,&saveDefault,&load,&save,&saveAs,&close}) button->repaint();
         }
         void paint(juce::Graphics& g) override
         {
-            panelAt(g, getLocalBounds(), owner.palette, panel, 6.0f);
+            g.addTransform(juce::AffineTransform::scale(zoomScale));
+            panelAt(g, {0,0,590,420}, owner.palette, panel, 6.0f);
             textAt(g, "THEME EDITOR", {12,4,220,25}, colour(owner.palette,value), 13,true,juce::Justification::centredLeft);
             textAt(g, "COMPONENTS", {12,34,224,15}, colour(owner.palette,text), 10,true,juce::Justification::centredLeft);
             panelAt(g,{246,30,340,386},owner.palette,panel,4.f);
@@ -445,19 +539,23 @@ class SamplerAudioProcessorEditor::Canvas final : public juce::Component, public
         }
         void resized() override
         {
+            scaledControls.setTransform(juce::AffineTransform());
+            scaledControls.setBounds(0,0,590,420);
+            scaledControls.setTransform(juce::AffineTransform::scale(zoomScale));
             roleList.setBounds(12,51,224,357); picker.setBounds(254,74,324,264);
+            hexPreview.setBounds(258,78,316,30); hexEditor.setBounds(hexPreview.getLocalBounds());
             resetOne.setBounds(258,348,100,27); resetAll.setBounds(364,348,86,27); saveDefault.setBounds(456,348,118,27);
             load.setBounds(258,381,74,27); save.setBounds(338,381,74,27); saveAs.setBounds(418,381,76,27); close.setBounds(500,381,74,27);
         }
     private:
         void mouseMove(const juce::MouseEvent& e) override
-        { setMouseCursor(e.getPosition().y<30?juce::MouseCursor::DraggingHandCursor:juce::MouseCursor::NormalCursor); }
+        { setMouseCursor(static_cast<float>(e.getPosition().y)<30.f*zoomScale?juce::MouseCursor::DraggingHandCursor:juce::MouseCursor::NormalCursor); }
         void mouseEnter(const juce::MouseEvent& e) override { mouseMove(e); }
         void mouseExit(const juce::MouseEvent&) override
         { if(!moving) setMouseCursor(juce::MouseCursor::NormalCursor); }
         void mouseDown(const juce::MouseEvent& e) override
         {
-            moving=e.mods.isLeftButtonDown() && e.getPosition().y<30;
+            moving=e.mods.isLeftButtonDown() && static_cast<float>(e.getPosition().y)<30.f*zoomScale;
             if(moving) { dragOffset=e.getPosition(); toFront(false); }
         }
         void mouseDrag(const juce::MouseEvent& e) override
@@ -472,9 +570,10 @@ class SamplerAudioProcessorEditor::Canvas final : public juce::Component, public
             if(row<0 || row>=static_cast<int>(count)) return;
             const auto i=static_cast<std::size_t>(row);
             if(selectedRow) { g.setColour(colour(owner.palette,accent).withAlpha(.20f)); g.fillRect(0,0,w,h); }
-            g.setColour(juce::Colour(owner.palette[i])); g.fillRoundedRectangle(5.f,4.f,16.f,16.f,3.f);
-            g.setColour(colour(owner.palette,border)); g.drawRoundedRectangle(5.f,4.f,16.f,16.f,3.f,1.f);
-            textAt(g,roles[i].title,{27,0,w-31,h},colour(owner.palette,value),12.5f,true,juce::Justification::centredLeft);
+            const auto swatchY=(static_cast<float>(h)-16.f)*.5f;
+            g.setColour(juce::Colour(owner.palette[i])); g.fillRoundedRectangle(5.f,swatchY,16.f,16.f,3.f);
+            g.setColour(colour(owner.palette,border)); g.drawRoundedRectangle(5.f,swatchY,16.f,16.f,3.f,1.f);
+            textAt(g,roles[i].title,{27,-1,w-31,h},colour(owner.palette,value),12.5f,true,juce::Justification::centredLeft);
         }
         void listBoxItemClicked(int row, const juce::MouseEvent& e) override
         {
@@ -501,14 +600,37 @@ class SamplerAudioProcessorEditor::Canvas final : public juce::Component, public
                 }
             });
         }
-        void selectedRowsChanged(int) override { refresh(); }
+        void selectedRowsChanged(int) override { finishHex(); refresh(); }
         std::size_t selected() const { return static_cast<std::size_t>(juce::jlimit(0, static_cast<int>(count)-1, roleList.getSelectedRow())); }
         void changeListenerCallback(juce::ChangeBroadcaster*) override
         {
             if (!isVisible()) return;
             owner.processor.setColour(selected(), picker.getCurrentColour().getARGB()); owner.refresh();
         }
+        void beginHex()
+        {
+            if(owner.closing || !isVisible() || hexEditor.isVisible()) return;
+            editingRole=selected(); normaliseHex(); hexEditor.setVisible(true);
+            hexEditor.grabKeyboardFocus(); hexEditor.selectAll();
+        }
+        void normaliseHex()
+        {
+            if(owner.closing) return;
+            hexEditor.setText(juce::Colour(owner.palette[selected()]).toDisplayString(false).toUpperCase(),false);
+        }
+        void applyHex()
+        {
+            if(owner.closing || !isVisible() || !hexEditor.isVisible() || editingRole!=selected()) return;
+            const auto parsed=parseThemeHex(hexEditor.getText().trim().toStdString());
+            if(!parsed || *parsed==owner.palette[selected()]) return;
+            owner.processor.setColour(editingRole,*parsed); owner.refresh();
+        }
         Canvas& owner;
+        float zoomScale=1.f;
+        juce::Component scaledControls;
+        ThemeHexPreview hexPreview;
+        juce::TextEditor hexEditor;
+        std::size_t editingRole=0;
         juce::ListBox roleList;
         ThemeColourSelector picker;
         std::optional<std::uint32_t> copiedColour;
@@ -542,7 +664,7 @@ public:
                 logoHit=juce::Rectangle<float>(10+left*scale,y0+top*scale,(right-left+1)*scale,(bottom-top+1)*scale).getSmallestIntegerContainer();
             }
         }
-        look.update(palette); setLookAndFeel(&look);
+        look.update(palette); zoomLook.update(palette); setLookAndFeel(&look);
         addAndMakeVisible(logoButton); addAndMakeVisible(seqButton); addAndMakeVisible(settingsButton);
         theme.setLookAndFeel(&look); theme.setSize(590,420); theme.setVisible(false);
         addChildComponent(presetBrowser); presetBrowser.setBounds(90,63,746,456);
@@ -566,7 +688,7 @@ public:
         const bool pageChanged = sequencers != s.sequencers;
         if (pageChanged) { endMasterDrag(); endBoundaryDrag(); endSequenceDrag(); closeNumber(false); }
         palette = s.colours; sequencers = s.sequencers;
-        if (coloursChanged) { look.update(palette); sendLookAndFeelChange(); if (theme.isVisible()) { theme.sendLookAndFeelChange(); theme.refresh(); } logoButton.repaint(); seqButton.repaint(); settingsButton.repaint(); presetBrowser.updateColours(); }
+        if (coloursChanged) { look.update(palette); zoomLook.update(palette); sendLookAndFeelChange(); if (theme.isVisible()) { theme.sendLookAndFeelChange(); theme.refresh(); } logoButton.repaint(); seqButton.repaint(); settingsButton.repaint(); presetBrowser.updateColours(); }
         seqButton.setToggleState(sequencers, juce::dontSendNotification);
         processor.collectSamples();
         const auto mv=masterParameter()->getValue();
@@ -593,10 +715,11 @@ public:
         if(presetReset) presetBrowser.syncLoadedPreset();
         if (coloursChanged || pageChanged || sequencers || audioChanged || presetReset) repaint();
     }
+    void setThemeZoom(float scale) { if(scale>0.f) theme.setZoomScale(scale); }
     void updateThemeStacking()
     {
         if (closing || !theme.isVisible()) return;
-        const bool keepAbove = !chooser && !overwriteWindow;
+        const bool keepAbove = !chooser && !overwriteWindow && !themeMenuOpen;
         theme.setAlwaysOnTop(keepAbove);
         if (keepAbove) theme.toFront(false);
     }
@@ -606,12 +729,11 @@ public:
         settingsButton.setToggleState(visible, juce::dontSendNotification);
         if (visible)
         {
-            theme.setSize(590,420);
             theme.setTopLeftPosition(getScreenBounds().getCentre()-juce::Point<int>(theme.getWidth()/2,theme.getHeight()/2));
             theme.addToDesktop(juce::ComponentPeer::windowHasDropShadow | juce::ComponentPeer::windowIsTemporary);
             theme.refresh(); theme.setVisible(true); updateThemeStacking(); theme.toFront(true);
         }
-        else { theme.setVisible(false); theme.setAlwaysOnTop(false); theme.removeFromDesktop(); }
+        else { theme.finishHex(); if(themeMenuOpen) juce::PopupMenu::dismissAllActiveMenus(); theme.setVisible(false); theme.setAlwaysOnTop(false); theme.removeFromDesktop(); }
         repaint();
     }
     void resized() override
@@ -1352,15 +1474,26 @@ private:
     }
     void openZoom()
     {
-        juce::PopupMenu menu; menu.setLookAndFeel(&look);
-        menu.addSectionHeader("GUI Zoom");
-        auto current = processor.getInterface().zoom;
-        for (int z=75;z<=300;z+=25) menu.addItem(z,juce::String(z)+"%",true,z==current);
-        if(current%25!=0) menu.addItem(current,juce::String(current)+"% (current)",true,true);
-        menu.addSeparator(); menu.addItem(1,"Set as Default");
+        if(closing || chooser || overwriteWindow || themeMenuOpen) return;
+        if(zoomMenuOpen) { juce::PopupMenu::dismissAllActiveMenus(); return; }
+        zoomMenuOpen=true;
+        juce::PopupMenu menu; menu.setLookAndFeel(&zoomLook);
+        const auto current=processor.getInterface().zoom;
+        menu.addSectionHeader("GUI Zoom: "+juce::String(current)+"%");
+        for(int z=75;z<=300;z+=25) menu.addItem(z,juce::String(z)+"%",true,z==current);
+        menu.addSeparator(); menu.addItem(301,"Set as Default");
         juce::Component::SafePointer<Canvas> safe(this);
-        menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&logoButton).withMinimumWidth(75).withStandardItemHeight(24),
-            [safe](int id) mutable { if (safe==nullptr) return; if(id==1) { safe->help=safe->processor.saveDefaultZoom()?"GUI ZOOM | Default size saved.":"GUI ZOOM | Unable to save default size."; safe->repaint(); } else if(id>=75 && id<=300) safe->zoomCallback(id); });
+        menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&logoButton)
+            .withTargetScreenArea(logoButton.getScreenBounds())
+            .withPreferredPopupDirection(juce::PopupMenu::Options::PopupDirection::downwards)
+            .withMinimumWidth(75).withMaximumNumColumns(1).withStandardItemHeight(19),
+            [safe](int id) mutable
+            {
+                if(safe==nullptr || safe->closing) return;
+                safe->zoomMenuOpen=false;
+                if(id==301) { safe->help=safe->processor.saveDefaultZoom()?"GUI ZOOM | Default size saved.":"GUI ZOOM | Unable to save default size."; safe->repaint(); }
+                else if(id>=75 && id<=300) safe->zoomCallback(id);
+            });
     }
     void drawLayerSurround(juce::Graphics& g,int index)
     {
@@ -1637,8 +1770,58 @@ private:
             setSeqValue(rate?safe->sequenceControl(layer,2):length?safe->sequenceControl(layer,3):safe->sequenceStep(layer,step,lane),static_cast<float>(lo+id-1)); safe->repaint();
         });
     }
+    // A fresh, sorted tree on every opening; folders with no XML files are omitted.
+    // Skip symbolic links to avoid recursive directory cycles.
+    static void appendThemes(juce::PopupMenu& menu, const juce::File& folder,
+                             juce::Array<juce::File>& files, const juce::File& selectedFile)
+    {
+        juce::Array<juce::File> directories, documents;
+        folder.findChildFiles(directories,juce::File::findDirectories,false);
+        folder.findChildFiles(documents,juce::File::findFiles,false);
+        struct ByName
+        {
+            int compareElements(const juce::File& lhs,const juce::File& rhs) const
+            { return lhs.getFileName().compareIgnoreCase(rhs.getFileName()); }
+        } byName;
+        directories.sort(byName); documents.sort(byName);
+        for(const auto& directory:directories)
+        {
+            if(directory.isSymbolicLink()) continue;
+            juce::PopupMenu submenu;
+            const auto before=files.size();
+            appendThemes(submenu,directory,files,selectedFile);
+            if(files.size()>before) menu.addSubMenu(directory.getFileName(),submenu);
+        }
+        for(const auto& file:documents)
+        {
+            if(!file.hasFileExtension("xml")) continue;
+            files.add(file);
+            menu.addItem(files.size(),file.getFileNameWithoutExtension(),true,file==selectedFile);
+        }
+    }
+    void showThemeMenu(juce::Component* target)
+    {
+        if(closing || chooser || overwriteWindow || themeMenuOpen || zoomMenuOpen) return;
+        const auto folder=processor.shareDirectory(true);
+        if(folder.createDirectory().failed()) { shareStatus(ShareKind::theme,"Unable to open the Themes folder."); return; }
+        juce::Array<juce::File> files;
+        juce::PopupMenu menu; menu.setLookAndFeel(&look);
+        appendThemes(menu,folder,files,processor.themeFile);
+        if(files.isEmpty()) menu.addItem(1,"No XML themes found",false);
+        themeMenuOpen=true; updateThemeStacking();
+        juce::Component::SafePointer<Canvas> safe(this);
+        menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(target)
+            .withTargetScreenArea(target->getScreenBounds()).withMinimumWidth(120),
+            [safe,files](int result) mutable
+            {
+                if(safe==nullptr || safe->closing) return;
+                safe->themeMenuOpen=false;
+                if(safe->theme.isVisible() && result>0 && result<=files.size()) safe->loadShareFile(ShareKind::theme,0,files[result-1]);
+                safe->updateThemeStacking();
+            });
+    }
     static juce::String shareExtension(ShareKind kind)
-    { return isPreset(kind)?".preset":kind==ShareKind::theme?".theme":kind==ShareKind::pattern?".pattern":".mid"; }
+    { return isPreset(kind)?".preset":kind==ShareKind::theme?".xml":kind==ShareKind::pattern?".pattern":".mid"; }
     static juce::String shareLabel(ShareKind kind)
     { return isPreset(kind)?"Preset":kind==ShareKind::theme?"Theme":kind==ShareKind::pattern?"Pattern":"MIDI"; }
     juce::File& associatedFile(ShareKind kind,int layer)
@@ -1698,17 +1881,18 @@ private:
         }
         shareStatus(kind,success?"Saved "+file.getFileName():"Unable to save file.");
     }
-    void confirmShareSave(ShareKind kind,int layer,juce::File file)
+    void confirmShareSave(ShareKind kind,int layer,juce::File file,bool confirmEvenIfMissing=false)
     {
         if(closing || overwriteWindow || file==juce::File{}) return;
         file=file.withFileExtension(shareExtension(kind));
-        if(!file.exists()) { commitShareFile(kind,layer,file); return; }
-        if(!file.existsAsFile()) { shareStatus(kind,"The destination is not a file."); return; }
-        overwriteWindow=std::make_unique<juce::AlertWindow>("Overwrite "+shareLabel(kind)+"?",
-            "Replace the existing file '"+file.getFileName()+"'?",juce::AlertWindow::WarningIcon,kind==ShareKind::theme && theme.isVisible()?static_cast<juce::Component*>(&theme):this);
+        if(!file.exists() && !confirmEvenIfMissing) { commitShareFile(kind,layer,file); return; }
+        if(file.exists() && !file.existsAsFile()) { shareStatus(kind,"The destination is not a file."); return; }
+        const bool replacing=file.existsAsFile();
+        overwriteWindow=std::make_unique<juce::AlertWindow>((replacing?"Overwrite ":"Save ")+shareLabel(kind)+"?",
+            (replacing?juce::String("Replace the existing file '"):juce::String("Save the current file as '"))+file.getFileName()+"'?",juce::AlertWindow::WarningIcon,kind==ShareKind::theme && theme.isVisible()?static_cast<juce::Component*>(&theme):this);
         overwriteWindow->setLookAndFeel(&look);
         overwriteWindow->addButton("Cancel",0,juce::KeyPress(juce::KeyPress::escapeKey,0,0));
-        overwriteWindow->addButton("Overwrite",1);
+        overwriteWindow->addButton(replacing?"Overwrite":"Save",1);
         updateThemeStacking();
         juce::Component::SafePointer<Canvas> safe(this);
         overwriteWindow->enterModalState(true,juce::ModalCallbackFunction::create([safe,kind,layer,file](int result) mutable
@@ -1721,11 +1905,15 @@ private:
     }
     void chooseShareFile(ShareKind kind,int layer,bool writing)
     {
-        if(closing || chooser || overwriteWindow) return;
+        if(closing || chooser || overwriteWindow || themeMenuOpen) return;
         auto folder=isPreset(kind)?processor.presetDirectory():processor.shareDirectory(kind==ShareKind::theme);
-        if(folder.createDirectory().failed()) folder=juce::File::getSpecialLocation(juce::File::userDocumentsDirectory);
+        if(folder.createDirectory().failed())
+        {
+            if(kind==ShareKind::theme) { shareStatus(kind,"Unable to create the Themes folder."); return; }
+            folder=juce::File::getSpecialLocation(juce::File::userDocumentsDirectory);
+        }
         const auto associated=associatedFile(kind,layer);
-        if(associated!=juce::File{}) folder=associated.getParentDirectory();
+        if(associated!=juce::File{} && (kind!=ShareKind::theme || associated.getParentDirectory().isDirectory())) folder=associated.getParentDirectory();
         if(isPreset(kind) && presetBrowser.currentFolder().isDirectory()) folder=presetBrowser.currentFolder();
         auto initial=folder;
         if(writing) initial=folder.getChildFile(associated!=juce::File{}?associated.getFileNameWithoutExtension()+shareExtension(kind):shareLabel(kind)+shareExtension(kind));
@@ -1750,10 +1938,10 @@ private:
     }
     void saveShareFile(ShareKind kind,int layer,bool saveAs)
     {
-        if(closing || chooser || overwriteWindow) return;
+        if(closing || chooser || overwriteWindow || themeMenuOpen) return;
         const auto file=associatedFile(kind,layer);
         if(saveAs || kind==ShareKind::midi || file==juce::File{}) chooseShareFile(kind,layer,true);
-        else confirmShareSave(kind,layer,file);
+        else confirmShareSave(kind,layer,file,kind==ShareKind::theme);
     }
     void showPresets(bool show)
     {
@@ -2148,7 +2336,8 @@ private:
     bool closing=false;
     juce::Image logo;
     Rect logoHit {10,5,135,43};
-    ThemeLook look;
+    bool themeMenuOpen=false, zoomMenuOpen=false;
+    ThemeLook look, zoomLook{true};
     HeaderButton logoButton, seqButton, settingsButton;
     ThemeWindow theme;
     PresetBrowser presetBrowser;
@@ -2176,6 +2365,7 @@ void SamplerAudioProcessorEditor::resized()
     canvas->setTransform(juce::AffineTransform()); canvas->setBounds(0,0,Canvas::width,Canvas::height);
     const auto scale=juce::jmin(static_cast<float>(getWidth())/Canvas::width,static_cast<float>(getHeight())/Canvas::height);
     canvas->setTransform(juce::AffineTransform::scale(scale).translated((getWidth()-Canvas::width*scale)*.5f,(getHeight()-Canvas::height*scale)*.5f));
+    canvas->setThemeZoom(scale);
     if(zoomReady && !applyingZoom && scale>0.f)
     {
         const int next=samplerTheme::validZoom(juce::roundToInt(scale*100.f));
