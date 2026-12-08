@@ -2307,10 +2307,13 @@ private:
             parameter("solo",soloBounds(),soloBounds().contains(local));
             for(int field=0;field<7;++field)
             {
-                if(field>=2 && !previews[i].loaded) continue;
+                // Boundary parameters exist even before a sample is loaded. Allow
+                // learning their visible readouts independently of sample/LOOP state.
+                if(field==6 && !previews[i].loaded) continue; // XFADE unchanged
                 const int x=8+62*field;
                 const auto b=visibleText({x,243,62,15},editName(field),10,true).getUnion(visibleText({x,259,62,15},editValue(i,field),valueFontSize,true));
-                parameter(field==0?"root":field==1?"tune":markerID(field-2),b,editHit(i,field,local) || (field>=2 && field<6 && markerAt(i,local)==field-2));
+                const bool markerHit=field>=2 && field<6 && previews[i].loaded && markerAt(i,local)==field-2;
+                parameter(field==0?"root":field==1?"tune":markerID(field-2),b,editHit(i,field,local) || markerHit);
             }
         }
     }

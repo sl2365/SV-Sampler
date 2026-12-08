@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.20.10 — Always-available boundary MIDI Learn
+
+- Expose START, END, L.START and L.END readouts as MIDI Learn targets on both layers even when no sample is loaded. Retain visible waveform marker learning and the existing LOOP visibility rules. Use the current parameter IDs, normalized CC mapping and per-note boundary validation; no DSP, parameter schema or preset format changes.
+
 ## v1.20.9 — Independent LFO phase inversion
 
 - Add four independent normal/inverted phase arrow buttons for layer cutoff and pan LFOs. Save and automate each switch, including MIDI Learn; normal is the default. Invert the existing sine output without additional oscillators or changes to phase timing.
