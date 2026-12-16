@@ -17,7 +17,7 @@
 
 SV-Sampler is a dual-layer melodic sampler instrument for Windows x64. Two independent pitched sample players share a two-page interface with independently customisable component colours. Each melodic sequencer independently plays its corresponding sample layer.
 
-Credits: Many thanks to Artvera for the logo.
+Credits: Many thanks to Artvera for the logo and background graphics.
 
 ## Requirements
 
@@ -80,7 +80,7 @@ Click the MIDI socket icon to enter Learn mode. Blue outlines identify eligible 
 
 ### Modulation and shared delay
 
-The first RATE/AMT pair in CUTOFF / PAN MOD modulates the layer filter cutoff; the second pair modulates stereo balance. Both are independent sine LFOs with rates of 0.01–20 Hz and amounts of 0–100%. Maximum cutoff depth is four octaves in either direction, constrained to the filter's usable frequency range; it has no effect with the filter bypassed. Pan modulation is added to PAN and limited to full left/right. Both depths default to zero. The small arrow at each end of the modulation panel selects that LFO’s phase: up is normal (0 degrees), down is inverted (180 degrees). Each of the four switches is independently saved, automatable and available for MIDI Learn. Set both layers to equal rates and opposite directions for opposing modulation when their LFO clocks are aligned. The original phase timing is unchanged; different rates or different playback/idle histories can shift their relative phase. Previously saved sounds without these switches restore normal phase. LFOs run while their layer renders active voices or a filter tail; they do not advance through fully idle periods. All controls are host-automatable. Filter modulation coefficients update every 16 frames.
+The first RATE/AMT pair in CUTOFF / PAN MOD modulates the layer filter cutoff; the second pair modulates stereo balance. Both are independent sine LFOs with rates of 0.01–20 Hz and amounts of 0–100%. Maximum cutoff depth is four octaves in either direction, constrained to the filter's usable frequency range; it has no effect with the filter bypassed. Pan modulation is added to PAN and limited to full left/right. Both depths default to zero. Click the LED beside either RATE heading to switch independently between free Hz (off) and host-tempo note divisions (green). The two modes retain separate rate values; the synced default is 1/2, and missing host tempo uses 120 BPM. Right-click a synced RATE to select a division. Sync follows tempo, not absolute transport phase. The small arrow at each end of the modulation panel selects that LFO’s phase: up is normal (0 degrees), down is inverted (180 degrees). Each of the four switches is independently saved, automatable and available for MIDI Learn. Set both layers to equal rates and opposite directions for opposing modulation when their LFO clocks are aligned. The original phase timing is unchanged; different rates or different playback/idle histories can shift their relative phase. Previously saved sounds without these switches restore normal phase. LFOs run while their layer renders active voices or a filter tail; they do not advance through fully idle periods. All controls are host-automatable. Filter modulation coefficients update every 16 frames.
 
 Click the DELAY LED/label to enable the shared stereo effect (off by default). SEND 1 and SEND 2 independently feed the post-filter, post-pan, post-volume layer signals into the stereo delay. MIX is the wet-return level, not a dry/wet crossfade; the direct layer signals remain audible. FDBK spans 0–85%. With SYNC on, TIME selects the 16 straight/triplet divisions; with SYNC off, TIME is adjustable from 1–8000 ms. Each mode retains its own value. Sync follows the host BPM (120 BPM fallback) and uses a maximum of eight seconds. Default division is 1/4; free time is 500 ms. SEND and MIX default to 0%, feedback to 25%. Time, feedback and wet gain changes are smoothed; a moving delay time may produce pitch shifts. Turn DELAY off to clear its stored tail. Already recorded echoes can continue when SOLO changes. Drag/wheel the knobs, middle-click factory reset, double-click saved-value reset, right-click numeric entry or a division menu for synced TIME. The delay is shared; no duplicate delay engines per layer.
 
@@ -107,7 +107,7 @@ Replace `Resources/logo.png` (280 x 43 px, transparent) with the final logo and 
 
 ## Build
 
-For source builds only: JUCE 9.0.4, CMake 4.4.2 and Visual Studio Community 2026 x64, using the shared `_Tools` arrangement.
+For source builds only: JUCE 9.0.4, CMake 4.5.1 and Visual Studio Community 2026 x64, using the shared `_Tools` arrangement.
 
 Extract the package so `SV-Sampler` is inside `_Projects` next to `_Tools`. Save and close PHI sessions before building; the inherited build script closes PHI if running. Double-click `- Build.bat`. The output is `dist/SV-Sampler.vst3` and the log is `Results.log`. Nothing is installed automatically.
 

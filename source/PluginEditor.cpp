@@ -699,7 +699,7 @@ public:
         {
             auto preview = processor.samplePreview(i);
             const float head = processor.samplePlayhead(i);
-            const std::array<float,25> values {{paramValue(i,"root"),paramValue(i,"tune"),paramValue(i,"solo"),paramValue(i,"start"),paramValue(i,"end"),paramValue(i,"loop"),paramValue(i,"mode"),paramValue(i,"loopStart"),paramValue(i,"loopEnd"),paramValue(i,"xfade"),paramValue(i,"attack"),paramValue(i,"decay"),paramValue(i,"sustain"),paramValue(i,"release"),paramValue(i,"filter"),paramValue(i,"cutoff"),paramValue(i,"resonance"),paramValue(i,"pan"),paramValue(i,"volume"),paramValue(i,"cutoffRate"),paramValue(i,"cutoffAmount"),paramValue(i,"panRate"),paramValue(i,"panAmount"),paramValue(i,"cutoffInverted"),paramValue(i,"panInverted")}};
+            const std::array<float,29> values {{paramValue(i,"root"),paramValue(i,"tune"),paramValue(i,"solo"),paramValue(i,"start"),paramValue(i,"end"),paramValue(i,"loop"),paramValue(i,"mode"),paramValue(i,"loopStart"),paramValue(i,"loopEnd"),paramValue(i,"xfade"),paramValue(i,"attack"),paramValue(i,"decay"),paramValue(i,"sustain"),paramValue(i,"release"),paramValue(i,"filter"),paramValue(i,"cutoff"),paramValue(i,"resonance"),paramValue(i,"pan"),paramValue(i,"volume"),paramValue(i,"cutoffRate"),paramValue(i,"cutoffAmount"),paramValue(i,"panRate"),paramValue(i,"panAmount"),paramValue(i,"cutoffInverted"),paramValue(i,"panInverted"),paramValue(i,"cutoffSync"),paramValue(i,"panSync"),paramValue(i,"cutoffDivision"),paramValue(i,"panDivision")}};
             audioChanged |= preview.revision != previews[i].revision || head != playheads[i] || values != pitchValues[i];
             const bool newSample=preview.revision != previews[i].revision;
             previews[i] = std::move(preview); playheads[i] = head; pitchValues[i] = values;
@@ -821,7 +821,7 @@ public:
         const int index = controlGroupAt(e.getPosition());
         if (index < 0) return;
         const auto local = e.getPosition() - controlOrigin(index);
-        const int phase=phaseAt(index,local);
+        const int phase=modSyncAt(index,local)>=0?modSyncAt(index,local):phaseAt(index,local);
         if(phase>=0)
         {
             if(e.mods.isLeftButtonDown())
@@ -838,7 +838,7 @@ public:
             auto* p=layerParameter(index,control);
             if (e.mods.isPopupMenu())
             {
-                if(index==2 && control==5) openDelayDivisionMenu();
+                if((index==2 && control==5) || (index<2 && control>=17)) openDivisionMenu(index,control);
                 else openNumber(index,control,false,controlBounds(index,control));
             }
             else if(e.mods.isMiddleButtonDown()) setParameter(index,controlID(index,control),p->convertFrom0to1(p->getDefaultValue()));
@@ -940,12 +940,14 @@ public:
         if(control>=0 && std::abs(wheel.deltaY)>.0001f)
         {
             auto* p=layerParameter(index,control);
-            if(index==2 && control==5)
+            if((index==2 && control==5) || (index<2 && control>=17))
             {
                 const auto now=juce::Time::getMillisecondCounter(); const int dir=wheel.deltaY>0?1:-1;
-                if(dir==delayWheelDir && now-delayWheelTime<100u) return;
+                const int field=index*20+control;
+                if(field==divisionWheelField && dir==delayWheelDir && now-delayWheelTime<100u) return;
+                divisionWheelField=field;
                 delayWheelDir=dir; delayWheelTime=now;
-                setParameter(2,"division",std::clamp(paramValue(2,"division")+static_cast<float>(dir),0.f,static_cast<float>(samplerSequence::rateCount-1))); repaint(); return;
+                setParameter(index,controlID(index,control),std::clamp(paramValue(index,controlID(index,control))+static_cast<float>(dir),0.f,static_cast<float>(samplerSequence::rateCount-1))); repaint(); return;
             }
             const float norm=std::clamp(p->getValue()+(wheel.deltaY>0?1.f:-1.f)*(e.mods.isShiftDown()?.001f:.02f),0.f,1.f);
             setParameter(index,controlID(index,control),p->convertFrom0to1(norm)); repaint(); return;
@@ -1028,16 +1030,16 @@ private:
     {
         static constexpr const char* layerNames[]={"A","D","S","R","","CUT","RES","PAN","VOL","RATE","AMT","RATE","AMT"};
         static constexpr const char* delayNames[]={"SEND 1","TIME","FDBK","MIX","SEND 2","TIME","DELAY","SYNC"};
-        return index==2?delayNames[c]:layerNames[c];
+        return index==2?delayNames[c]:c>=17?"RATE":layerNames[c];
     }
-    void openDelayDivisionMenu()
+    void openDivisionMenu(int index,int control)
     {
         juce::PopupMenu menu; menu.setLookAndFeel(&look);
-        const int current=static_cast<int>(paramValue(2,"division"));
+        const int current=static_cast<int>(paramValue(index,controlID(index,control)));
         for(int i=0;i<samplerSequence::rateCount;++i) menu.addItem(i+1,samplerSequence::rateNames[i],true,i==current);
         juce::Component::SafePointer<Canvas> safe(this);
-        menu.showMenuAsync(juce::PopupMenu::Options(),[safe](int result) mutable
-        { if(safe!=nullptr && !safe->closing && result>0) { safe->setParameter(2,"division",static_cast<float>(result-1)); safe->repaint(); } });
+        menu.showMenuAsync(juce::PopupMenu::Options(),[safe,index,control](int result) mutable
+        { if(safe!=nullptr && !safe->closing && result>0) { safe->setParameter(index,controlID(index,control),static_cast<float>(result-1)); safe->repaint(); } });
     }
     static Rect syncLabel(int centreX,int centreY)
     {
@@ -1067,6 +1069,7 @@ private:
     static Rect controlBounds(int index,int c)
     {
         if(index==2) return {309+(c==5?1:c)*62,454,60,59};
+        if(c>=17) c=c==17?9:11;
         if(c>=9) return {235+(c-9)*52,298,49,60};
         if(c<4) return {13+c*53,298,49,60};
         const int x=index==0?0:162; // bottom filter origin relative to layer origin
@@ -1075,6 +1078,23 @@ private:
         if(c==7) return {x+168,385,55,62};
         if(c==8) return {x+227,385,55,62};
         return {};
+    }
+    static Rect modSyncLed(int c)
+    {
+        const auto b=controlBounds(0,c==15?9:11);
+        const auto label=visibleText(b.withHeight(14),"RATE",10.5f,true);
+        return {label.getRight()+2,b.getY()+3,8,8};
+    }
+    static int modSyncAt(int index,juce::Point<int> p)
+    {
+        if(index<2) for(int c=15;c<=16;++c) if(modSyncLed(c).contains(p)) return c;
+        return -1;
+    }
+    int activeLayerDial(int index,int c) const
+    {
+        if(c==9 && paramValue(index,"cutoffSync")>.5f) return 17;
+        if(c==11 && paramValue(index,"panSync")>.5f) return 18;
+        return c;
     }
     juce::String controlReadout(int index,int c) const
     {
@@ -1086,6 +1106,7 @@ private:
             if(c==1) return v>=1000?juce::String(v/1000,2)+" s":juce::String(v,0)+" ms";
             return juce::String(v,1)+"%";
         }
+        if(c>=17) return samplerSequence::rateNames[std::clamp(static_cast<int>(v),0,samplerSequence::rateCount-1)];
         if(c==9 || c==11) return juce::String(v,2)+" Hz";
         if(c==0 || c==1 || c==3) readout=v>=1000?juce::String(v/1000,2)+" s":juce::String(v,v<10?1:0)+" ms";
         else if(c==5) readout=v>=1000?juce::String(v/1000,2)+" kHz":juce::String(v,0)+" Hz";
@@ -1101,8 +1122,12 @@ private:
             for(int i=0;i<5;++i) { const int c=i==1 && paramValue(2,"sync")>.5f?5:i; if(dialHit(controlBounds(index,c),p,controlTitle(index,c),controlReadout(index,c))) return c; }
             return -1;
         }
-        for(int c=0;c<SamplerAudioProcessor::layerDialControlCount;++c)
+        if(modSyncAt(index,p)>=0) return -1;
+        for(int j=0;j<SamplerAudioProcessor::layerDialControlCount;++j)
+        {
+            const int c=activeLayerDial(index,j);
             if(c!=4 && dialHit(controlBounds(index,c),p,controlTitle(index,c),controlReadout(index,c))) return c;
+        }
         return -1;
     }
     static Rect filterBounds(int index,int c) {return {(index==0?0:162)+9,388+(c-1)*18,42,17};}
@@ -1119,7 +1144,7 @@ private:
     static const char* controlHelp(int index,int c)
     {
         const char* names[]={"ATTACK | Time for each note to reach full amplitude.","DECAY | Time to fall from peak to sustain level.","SUSTAIN | Held-note amplitude after decay.","RELEASE | Time to fade after note-off.","FILTER | Resonant low-, high- or band-pass filtering.","CUTOFF | Frequency of the layer's resonant filter.","RESONANCE | Emphasis around the filter cutoff.","PAN | Stereo balance of this sample layer.","VOLUME | Output gain of this sample layer.","CUTOFF LFO RATE | Speed of filter modulation.","CUTOFF LFO AMOUNT | Filter modulation depth, up to four octaves.","PAN LFO RATE | Speed of stereo balance modulation.","PAN LFO AMOUNT | Depth of stereo balance modulation."};
-        const char* delayHelp[]={"SEND 1 | Amount of Sample 1 sent to delay.","DELAY TIME | Free delay time in milliseconds.","FEEDBACK | Amount of delay returned to its input.","MIX | Level of the shared wet delay return.","SEND 2 | Amount of Sample 2 sent to delay.","DELAY TIME | Host-synced note division.","DELAY | Enable the shared stereo delay.","SYNC | Switch between host-synced and free delay time."}; return index==2?delayHelp[c]:names[c];
+        const char* delayHelp[]={"SEND 1 | Amount of Sample 1 sent to delay.","DELAY TIME | Free delay time in milliseconds.","FEEDBACK | Amount of delay returned to its input.","MIX | Level of the shared wet delay return.","SEND 2 | Amount of Sample 2 sent to delay.","DELAY TIME | Host-synced note division.","DELAY | Enable the shared stereo delay.","SYNC | Switch between host-synced and free delay time."}; return index==2?delayHelp[c]:c==17?"CUTOFF LFO RATE | Host-synced note division.":c==18?"PAN LFO RATE | Host-synced note division.":names[c];
     }
     void openNumber(int index,int control,bool boundary,Rect bounds)
     {
@@ -1408,7 +1433,7 @@ private:
                 const auto local=e.getPosition()-controlOrigin(i);
                 if(controlAt(i,local)>=0) shape=juce::MouseCursor::UpDownResizeCursor;
                 else if(i==2) { if(delayToggleAt(local)>=0) shape=juce::MouseCursor::PointingHandCursor; }
-                else if (phaseAt(i,local)>=0 || filterAt(i,local)>0 || editHit(i,0,local) || editHit(i,1,local)
+                else if (modSyncAt(i,local)>=0 || phaseAt(i,local)>=0 || filterAt(i,local)>0 || editHit(i,0,local) || editHit(i,1,local)
                          || Rect(105,7,48,21).contains(local) || Rect(158,7,22,21).contains(local)
                          || Rect(184,7,22,21).contains(local) || Rect(237,7,59,21).contains(local)
                          || Rect(302,7,67,21).contains(local) || soloBounds().contains(local)
@@ -1476,6 +1501,7 @@ private:
                 else if (removeSampleBounds().contains(local)) next="REMOVE SAMPLE | Unload this sample without deleting its audio file.";
                 else if (editHit(index,0,local)) next="ROOT NOTE | MIDI note that plays at the original sample pitch.";
                 else if (editHit(index,1,local)) next="TUNE | Transpose this player by up to twelve semitones.";
+                else if(modSyncAt(index,local)>=0) next=modSyncAt(index,local)==15?"CUTOFF LFO SYNC | Switch between Hz and host tempo.":"PAN LFO SYNC | Switch between Hz and host tempo.";
                 else if(phaseAt(index,local)>=0) next=phaseAt(index,local)==13?"CUTOFF LFO PHASE | Switch between normal and inverted filter modulation.":"PAN LFO PHASE | Switch between normal and inverted stereo modulation.";
                 else if(controlAt(index,local)>=0) next=controlHelp(index,controlAt(index,local));
                 else if(filterAt(index,local)>0) next="FILTER | Select low-, high- or band-pass; select the active type again to bypass.";
@@ -1641,7 +1667,12 @@ private:
             g.strokePath(arrow,juce::PathStrokeType(1.3f,juce::PathStrokeType::curved,juce::PathStrokeType::rounded));
         }
         const char* ampNames[]={"A","D","S","R"};
-        for(int i=0;i<4;++i) { drawControl(g,x,y,index,i,role,ampNames[i]); drawControl(g,x,y,index,9+i,role,controlTitle(index,9+i)); }
+        for(int i=0;i<4;++i) { drawControl(g,x,y,index,i,role,ampNames[i]); drawControl(g,x,y,index,activeLayerDial(index,9+i),role,controlTitle(index,9+i)); }
+        for(int c=15;c<=16;++c)
+        {
+            g.setColour(colour(palette,paramValue(index,controlID(index,c))>.5f?sync:track));
+            g.fillEllipse(modSyncLed(c).translated(x,y).toFloat());
+        }
     }
     void drawEnvelope(juce::Graphics& g,int index,int x,int y,samplerAudio::Region r,int frames)
     {
@@ -2299,7 +2330,8 @@ private:
                 parameter("enabled",delayEnableHit(),delayToggleAt(local)==6);
                 parameter("sync",syncLed(delaySyncLabel()).getUnion(delaySyncLabel()),delayToggleAt(local)==7); continue;
             }
-            for(int c=0;c<SamplerAudioProcessor::layerDialControlCount;++c) if(c!=4) dial(c);
+            for(int c=0;c<SamplerAudioProcessor::layerDialControlCount;++c) if(c!=4) dial(activeLayerDial(i,c));
+            for(int c=15;c<=16;++c) parameter(controlID(i,c),modSyncLed(c),modSyncLed(c).contains(local));
             for(int c=13;c<15;++c) parameter(controlID(i,c),phaseBounds(c),phaseBounds(c).contains(local));
             parameter("filter",filterBounds(i,1).getUnion(filterBounds(i,3)),filterAt(i,local)>0);
             parameter("loop",{237,7,59,21},Rect(237,7,59,21).contains(local));
@@ -2339,7 +2371,7 @@ private:
     float masterDragOrigin=0.f,lastMaster=-1.f;
     int masterDragX=0;
     unsigned lastMidiRevision=0;
-    int delayWheelDir=0;
+    int delayWheelDir=0, divisionWheelField=-1;
     juce::uint32 delayWheelTime=0;
     int pitchWheelField=-1,pitchWheelDir=0;
     juce::uint32 pitchWheelTime=0;
@@ -2354,7 +2386,7 @@ private:
     bool sequencers=false;
     juce::String help="SAMPLE | Load a sample into either player, then play MIDI notes.";
     std::array<samplerAudio::Preview,2> previews;
-    std::array<std::array<float,25>,2> pitchValues {};
+    std::array<std::array<float,29>,2> pitchValues {};
     std::array<float,SamplerAudioProcessor::delayControlCount> delayValues {};
     std::array<samplerAudio::WaveViewport,2> views {};
     std::array<std::array<juce::Range<float>,426>,2> waveColumns {};

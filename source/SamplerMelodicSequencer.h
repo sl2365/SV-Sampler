@@ -16,6 +16,12 @@ inline constexpr const char* laneIDs[]={"velocity","duration","semitone","octave
 inline constexpr int laneMin[]={0,1,-11,-3,0}, laneMax[]={100,200,11,3,1}, laneInit[]={100,100,0,0,0};
 struct Step { int velocity=100,duration=100,semitone=0,octave=0; bool glide=false; };
 struct Pattern { bool enabled=false,sync=true; int rate=defaultRate,length=16; std::array<Step,stepCount> steps{}; };
+inline float lfoRateHz(float freeHz,bool sync,double bpm,int division) noexcept
+{
+    if(!sync) return freeHz;
+    const auto validBpm=std::isfinite(bpm)?std::clamp(bpm,10.,1000.):120.;
+    return static_cast<float>(validBpm/(60.*beats[std::clamp(division,0,rateCount-1)]));
+}
 inline double framesPerStep(double rate,double bpm,int division,bool sync) noexcept
 {
     const auto validBpm=std::isfinite(bpm)?std::clamp(bpm,10.,1000.):120.;

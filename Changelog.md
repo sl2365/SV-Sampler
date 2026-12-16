@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.20.13 — CMake 4.5.1
+
+- Update the shared CMake executable path to `_Tools/cmake/_4.5.1/bin/cmake.exe` and source build requirements. No DSP or GUI changes.
+
+## v1.20.12 — LFO tempo sync
+
+- Added independent LED-only cutoff and pan LFO sync controls per sample layer, with separate saved free and synced rates, host tempo tracking, and MIDI Learn targets.
+- Existing sounds default to free Hz; original phase and delay behaviour retained.
+
 ## v1.20.11 — Compiler warning fixes
 
 - Rename the local phase-arrow bounds and centre variables in `drawSample` to eliminate MSVC C4457 and C4456 shadowing warnings. No rendering, parameter or audio behaviour changes.

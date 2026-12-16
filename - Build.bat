@@ -18,14 +18,14 @@ set "PROJECT_ROOT=%~dp0"
 set "SOURCE_DIR=%PROJECT_ROOT%source"
 set "BUILD_DIR=%PROJECT_ROOT%build"
 set "DIST_DIR=%PROJECT_ROOT%dist"
-set "CMAKE_EXE=%PROJECT_ROOT%..\_Tools\cmake\_4.4.2\bin\cmake.exe"
+set "CMAKE_EXE=%PROJECT_ROOT%..\_Tools\cmake\_4.5.1\bin\cmake.exe"
 set "JUCE_CMAKE=%PROJECT_ROOT%..\_Tools\JUCE\_9.0.4\CMakeLists.txt"
 set "JUCE_CACHE_MARKER=%BUILD_DIR%\.juce-9.0.4"
 set "BUNDLE_BINARY=%BUILD_DIR%\SVSampler_artefacts\Release\VST3\SV-Sampler.vst3\Contents\x86_64-win\SV-Sampler.vst3"
 set "FINAL_PLUGIN=%DIST_DIR%\SV-Sampler.vst3"
 
 echo.
-echo SV-Sampler 64-bit VST3 - v1.20.11 Build
+echo SV-Sampler 64-bit VST3 - v1.20.13 Build
 echo ======================================
 echo.
 
